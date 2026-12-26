@@ -7,6 +7,10 @@ import os
 import math
 from pathlib import Path
 
+from models.solar import SolarConsumer
+from billing.solar_daily import ACTIVE_READING_STATUSES, SolarDailyAccountingEngine
+from billing.solar_monthly import SolarMonthlySettlementEngine
+
 # Attempt to import FPDF for PDF Generation
 try:
     from fpdf import FPDF
@@ -223,6 +227,48 @@ class PDFGenerator:
 
         return PDFGenerator._get_clean_pdf_bytes(pdf)
 
+    @staticmethod
+    def generate_solar_settlement_bill(consumer, res):
+        if not HAS_FPDF: return b"FPDF not installed."
+        pdf = FPDF()
+        pdf.add_page()
+
+        pdf.set_font("Arial", 'B', 16)
+        pdf.set_text_color(32, 74, 135)
+        pdf.cell(0, 10, "VOLTENGINE DISCOM - SOLARNET 360", ln=True, align='C')
+        pdf.set_font("Arial", 'B', 12)
+        pdf.cell(0, 8, "MONTHLY SOLAR NET-METERING SETTLEMENT", ln=True, align='C')
+        pdf.set_text_color(0, 0, 0)
+        pdf.ln(2)
+
+        pdf.set_font("Arial", '', 10)
+        pdf.cell(95, 7, f" Billing Period : {res['billing_period']}", border=1)
+        pdf.cell(95, 7, f" Invoice Date : {datetime.now().strftime('%d-%m-%Y')}", border=1, ln=True)
+        pdf.cell(95, 7, f" Consumer ID : {consumer.consumer_id}", border=1)
+        pdf.cell(95, 7, f" Meter / Cap : {consumer.meter_number} | {consumer.solar_capacity_kw} kW", border=1, ln=True)
+        pdf.ln(5)
+
+        PDFGenerator._draw_section_header(pdf, "A. NET-METERING ENERGY ACCOUNTING (BERC LAYER 2)")
+        PDFGenerator._draw_row(pdf, "Opening Carry-Forward Credit", f"{res['opening_carry_forward_credit_kwh']:.2f} kWh")
+        PDFGenerator._draw_row(pdf, "Total Grid Import (Verified)", f"{res['total_import_kwh']:.2f} kWh")
+        PDFGenerator._draw_row(pdf, "Total Grid Export (Verified)", f"{res['total_export_kwh']:.2f} kWh")
+        PDFGenerator._draw_row(pdf, "Net Billed Units", f"{res['net_billed_units_kwh']:.2f} kWh", is_bold=True, fill=True)
+        PDFGenerator._draw_row(pdf, "Closing Carry-Forward Credit", f"{res['closing_carry_forward_credit_kwh']:.2f} kWh", is_bold=True)
+        pdf.ln(5)
+
+        PDFGenerator._draw_section_header(pdf, "B. REGULATORY CHARGES & RECONCILIATION")
+        PDFGenerator._draw_row(pdf, "Gross Energy Charge (Net Units)", f"Rs. {res['gross_energy_charge']:.2f}")
+        PDFGenerator._draw_row(pdf, "Less: Govt Subsidy", f"-Rs. {res['subsidy']:.2f}")
+        PDFGenerator._draw_row(pdf, "Net Energy Charge", f"Rs. {res['net_energy_charge']:.2f}", is_bold=True)
+        PDFGenerator._draw_row(pdf, "Fixed Charge", f"Rs. {res['fixed_charge']:.2f}")
+        PDFGenerator._draw_row(pdf, "Demand Charge", f"Rs. {res['demand_charge']:.2f}")
+        PDFGenerator._draw_row(pdf, "Electricity Duty", f"Rs. {res['electricity_duty']:.2f}")
+        PDFGenerator._draw_row(pdf, "TOTAL REGULATORY BILL", f"Rs. {res['total_regulatory_bill']:.2f}", is_bold=True, fill=True)
+        PDFGenerator._draw_row(pdf, "Provisional Daily Estimates (Sum)", f"Rs. {res['provisional_daily_estimated_total']:.2f}")
+        PDFGenerator._draw_row(pdf, "Reconciliation Variance", f"Rs. {res['reconciliation_variance']:.2f}", is_bold=True)
+
+        return PDFGenerator._get_clean_pdf_bytes(pdf)
+
 # ==========================================
 # 1. DATA MANAGER
 # ==========================================
@@ -250,6 +296,9 @@ class DataManager:
         if 'ledger' not in st.session_state: st.session_state.ledger = []
         if 'readings' not in st.session_state: st.session_state.readings = []
         if 'settlements' not in st.session_state: st.session_state.settlements = []
+        if 'solar_consumers' not in st.session_state: st.session_state.solar_consumers = {}
+        if 'solar_engine' not in st.session_state: st.session_state.solar_engine = SolarDailyAccountingEngine()
+        if 'solar_settlements' not in st.session_state: st.session_state.solar_settlements = []
 
     @staticmethod
     def get_tariff(cat_id): return st.session_state.categories.get(cat_id)
@@ -707,7 +756,7 @@ if not HAS_FPDF:
 
 st.title("⚡ VoltEngine: Prepaid Billing  Simulator")
 
-tabs = st.tabs(["⚙️ Masters", "🔄 Normal-to-Smart Conversion", "👤 Profile", "🛠️ Services", "📟 Readings", "📊 DCC & Ledger", "💰 Finance", "📅 Settlement", "📘 API Guide"])
+tabs = st.tabs(["⚙️ Masters", "🔄 Normal-to-Smart Conversion", "👤 Profile", "🛠️ Services", "📟 Readings", "📊 DCC & Ledger", "💰 Finance", "📅 Settlement", "📘 API Guide", "☀️ SolarNet 360"])
 
 # --- TAB 1: CATEGORY ---
 with tabs[0]:
@@ -1076,3 +1125,244 @@ with tabs[8]:
         "- `422`: the JSON is invalid or a tariff slab is incomplete.\n"
         "- `503`: one or both allowlists have not been configured."
     )
+
+# --- TAB 10: SOLARNET 360 (DAILY NET-METERING ACCOUNTING & BILLING) ---
+with tabs[9]:
+    st.header("☀️ SolarNet 360: Net Metering Daily Energy Accounting & Billing")
+    st.caption(
+        "Layer 1 performs daily provisional import/export accounting and immutable energy-credit ledger tracking; "
+        "Layer 2 applies approved monthly BERC net-metering settlement, carry-forward credits, fixed/demand charges, and duty."
+    )
+
+    solar_engine: SolarDailyAccountingEngine = st.session_state.solar_engine
+    solar_consumers: dict = st.session_state.solar_consumers
+
+    with st.expander("1. Solar Consumer Master (SOLAR_CONSUMER_M)", expanded=not bool(solar_consumers)):
+        sc1, sc2, sc3, sc4 = st.columns(4)
+        sol_id = sc1.text_input("Consumer Account ID", "SOL-100245")
+        sol_meter = sc1.text_input("Meter Serial Number", "SM-BIH-5KW-01")
+        sol_cat = sc2.selectbox("Tariff Category", list(st.session_state.categories.keys()), key="solar_cat")
+        sol_cycle = sc2.text_input("Billing Cycle (YYYY-MM)", "2026-12")
+        sol_load = sc3.number_input("Sanctioned Load (kW)", min_value=0.5, value=5.0, key="solar_load")
+        sol_cap = sc3.number_input("Solar Plant Capacity (kW)", min_value=0.5, value=5.0, key="solar_cap")
+        sol_comm_date = sc4.date_input("Solar Commissioning Date", value=date(2026, 1, 1), key="solar_comm_date")
+        sol_init_credit = sc4.number_input("Opening Energy Credit (kWh)", min_value=0.0, value=0.0, key="solar_init_credit")
+
+        reg_col1, reg_col2, reg_col3 = st.columns(3)
+        sol_init_imp_cum = reg_col1.number_input("Initial Import Cumulative Register (kWh)", min_value=0.0, value=1000.0)
+        sol_init_exp_cum = reg_col2.number_input("Initial Export Cumulative Register (kWh)", min_value=0.0, value=500.0)
+        sol_reg_max = reg_col3.number_input("Meter Register Max (0 = disabled)", min_value=0.0, value=0.0)
+
+        if st.button("Register / Activate Solar Consumer", key="btn_reg_solar"):
+            if sol_id in solar_consumers:
+                st.warning(f"Solar consumer {sol_id} is already registered.")
+            else:
+                sc = SolarConsumer(
+                    consumer_id=sol_id.strip(),
+                    meter_number=sol_meter.strip(),
+                    solar_connection_flag=True,
+                    tariff_category=sol_cat,
+                    solar_commissioning_date=str(sol_comm_date),
+                    billing_cycle=sol_cycle.strip(),
+                    sanctioned_load_kw=float(sol_load),
+                    solar_capacity_kw=float(sol_cap),
+                    last_import_cumulative_kwh=float(sol_init_imp_cum),
+                    last_export_cumulative_kwh=float(sol_init_exp_cum),
+                    energy_credit_balance_kwh=float(sol_init_credit),
+                    meter_register_max_kwh=float(sol_reg_max) if sol_reg_max > 0 else None,
+                )
+                solar_consumers[sc.consumer_id] = sc
+                st.success(f"Registered solar consumer {sc.consumer_id} ({sc.meter_number}).")
+
+    if solar_consumers:
+        selected_sol_id = st.selectbox("Active Solar Consumer", list(solar_consumers.keys()), key="active_solar_consumer")
+        sc: SolarConsumer = solar_consumers[selected_sol_id]
+        s_tariff = DataManager.get_tariff(sc.tariff_category)
+
+        c_records = [r for r in solar_engine.energy_records if r.consumer_id == sc.consumer_id]
+        c_ledger = [e for e in solar_engine.ledger_entries if e.consumer_id == sc.consumer_id]
+        c_bills = [b for b in solar_engine.daily_bills if b.consumer_id == sc.consumer_id]
+
+        month_verified = [
+            r for r in c_records
+            if r.reading_date.startswith(sc.billing_cycle) and r.reading_status in ACTIVE_READING_STATUSES
+        ]
+        mtd_import = sum(r.import_kwh or 0.0 for r in month_verified)
+        mtd_export = sum(r.export_kwh or 0.0 for r in month_verified)
+        mtd_net = mtd_import - mtd_export
+        latest_status = c_records[-1].reading_status if c_records else "NO_READINGS"
+
+        # --- Solar Consumer Dashboard (Section 6) ---
+        st.subheader(f"Solar Consumer Dashboard · {sc.consumer_id} · {sc.billing_cycle}")
+        m1, m2, m3, m4, m5 = st.columns(5)
+        m1.metric("Total Grid Import (Month)", f"{mtd_import:.2f} kWh")
+        m2.metric("Total Grid Export (Month)", f"{mtd_export:.2f} kWh")
+        net_label = "Provisional Net Surplus" if mtd_net <= 0 else "Provisional Net Import"
+        m3.metric(net_label, f"{abs(mtd_net):.2f} kWh")
+        m4.metric("Running Energy Credit", f"{sc.energy_credit_balance_kwh:.2f} kWh")
+        m5.metric("Latest Reading Status", latest_status)
+
+        if month_verified:
+            chart_df = pd.DataFrame([
+                {"Date": r.reading_date, "Import (kWh)": r.import_kwh, "Export (kWh)": r.export_kwh}
+                for r in month_verified
+            ]).set_index("Date")
+            st.bar_chart(chart_df)
+
+        if c_bills and c_bills[-1].underperformance_alert:
+            alert = c_bills[-1].underperformance_alert
+            if alert.get("severity") == "ALERT":
+                st.error(f"Solar Performance Alert ({alert['status']}): {alert['message']}")
+            elif alert.get("severity") == "WARNING":
+                st.warning(f"Solar Monitoring Notice ({alert['status']}): {alert['message']}")
+
+        st.divider()
+
+        # --- Daily MDM Ingestion & Corrections ---
+        ingest_col, corr_col = st.columns([2, 1])
+        with ingest_col:
+            st.subheader("2. Daily MDM Reading Processing")
+            d1, d2, d3 = st.columns(3)
+            sol_date = d1.date_input("Reading Date", value=date(2026, 12, 1), key="solar_read_date")
+            sol_source = d2.selectbox("MDM Source Type", ["INTERVAL", "CUMULATIVE_DELTA"], key="solar_source_type")
+            sol_meter_status = d3.selectbox("Meter / Comm Status", ["OK", "MISSING", "COMM_FAILURE"], key="solar_meter_status")
+
+            if sol_source == "INTERVAL":
+                v1, v2, v3 = st.columns(3)
+                in_imp = v1.number_input("Daily Grid Import (kWh)", min_value=0.0, value=12.0, step=0.5)
+                in_exp = v2.number_input("Daily Grid Export (kWh)", min_value=0.0, value=18.0, step=0.5)
+                in_md = v3.number_input("Max Demand (kW)", min_value=0.0, value=sc.sanctioned_load_kw, step=0.1, key="sol_md_int")
+                in_imp_cum, in_exp_cum = None, None
+            else:
+                st.caption(
+                    f"Last Cumulative Snapshots — Import: **{sc.last_import_cumulative_kwh}** kWh | "
+                    f"Export: **{sc.last_export_cumulative_kwh}** kWh"
+                )
+                v1, v2, v3 = st.columns(3)
+                in_imp_cum = v1.number_input("Today Import Cumulative (kWh)", min_value=0.0, value=(sc.last_import_cumulative_kwh or 0.0) + 12.0, step=0.5)
+                in_exp_cum = v2.number_input("Today Export Cumulative (kWh)", min_value=0.0, value=(sc.last_export_cumulative_kwh or 0.0) + 18.0, step=0.5)
+                in_md = v3.number_input("Max Demand (kW)", min_value=0.0, value=sc.sanctioned_load_kw, step=0.1, key="sol_md_cum")
+                in_imp, in_exp = None, None
+
+            sol_gen = st.number_input("Optional Solar Generation Meter Reading (kWh; 0 if unavailable)", min_value=0.0, value=0.0)
+
+            if st.button("Process Daily Solar Accounting", key="btn_process_solar_daily"):
+                try:
+                    out = solar_engine.process_daily_reading(
+                        consumer=sc,
+                        tariff=s_tariff,
+                        reading_date=str(sol_date),
+                        source_type=sol_source,
+                        daily_import_kwh=in_imp,
+                        daily_export_kwh=in_exp,
+                        import_cumulative_kwh=in_imp_cum,
+                        export_cumulative_kwh=in_exp_cum,
+                        meter_status=sol_meter_status,
+                        max_demand_kw=in_md,
+                        solar_generation_kwh=sol_gen if sol_gen > 0 else None,
+                    )
+                    if out["status"] == "POSTED":
+                        b = out["daily_bill"]
+                        st.success(
+                            f"Posted {b['reading_date']}: Net = {b['daily_net_kwh']:+.2f} kWh | "
+                            f"Closing Credit = {b['closing_credit_kwh']:.2f} kWh | "
+                            f"Provisional Energy Payable = ₹{b['provisional_payable_energy_only']:.2f}"
+                        )
+                    elif out["status"] == "NO_POSTING_MISSING_DATA":
+                        st.warning("MDM missing/comm-failure logged. Not treated as zero consumption; credit balance unchanged.")
+                    else:
+                        st.error(f"Validation failed ({out['energy_record']['reading_status']}): {out.get('reason')}")
+                    st.rerun()
+                except ValueError as exc:
+                    st.error(str(exc))
+
+        with corr_col:
+            st.subheader("Reversal & Replacement")
+            active_dates = [r.reading_date for r in c_records if r.reading_status in ACTIVE_READING_STATUSES]
+            if active_dates:
+                corr_date = st.selectbox("Date to Correct", active_dates, key="solar_corr_date")
+                corr_imp = st.number_input("Corrected Import (kWh)", min_value=0.0, value=10.0, key="corr_imp")
+                corr_exp = st.number_input("Corrected Export (kWh)", min_value=0.0, value=10.0, key="corr_exp")
+                corr_reason = st.text_input("Correction Reason", "MDM register audit correction")
+                if st.button("Reverse & Replace Reading", key="btn_corr_solar"):
+                    try:
+                        solar_engine.correct_daily_reading(
+                            consumer=sc,
+                            tariff=s_tariff,
+                            reading_date=corr_date,
+                            corrected_import_kwh=corr_imp,
+                            corrected_export_kwh=corr_exp,
+                            reason=corr_reason,
+                        )
+                        st.success(f"Reversed & replaced reading for {corr_date}.")
+                        st.rerun()
+                    except ValueError as exc:
+                        st.error(str(exc))
+            else:
+                st.info("Post at least one verified reading to enable reversal & replacement.")
+
+        # --- Tables View (Section 5.B) ---
+        st.subheader("3. SolarNet 360 Accounting Tables")
+        t_energy, t_ledger, t_bills, t_settle = st.tabs([
+            "SOLAR_DAILY_ENERGY_T",
+            "SOLAR_ENERGY_LEDGER_T",
+            "SOLAR_DAILY_BILL_T (Provisional)",
+            "Layer 2: Monthly Regulatory Settlement",
+        ])
+
+        with t_energy:
+            if c_records:
+                st.dataframe(pd.DataFrame([r.as_dict() for r in c_records]), use_container_width=True)
+            else:
+                st.info("No energy records yet.")
+
+        with t_ledger:
+            if c_ledger:
+                st.dataframe(pd.DataFrame([e.as_dict() for e in c_ledger]), use_container_width=True)
+            else:
+                st.info("No energy ledger entries yet.")
+
+        with t_bills:
+            if c_bills:
+                st.dataframe(pd.DataFrame([b.as_dict() for b in c_bills]), use_container_width=True)
+            else:
+                st.info("No provisional daily bills yet.")
+
+        with t_settle:
+            st.caption(
+                f"Active billing period: **{sc.billing_cycle}**. Executes approved BERC net-metering settlement, "
+                "carry-forward of surplus energy credit, monthly telescopic slabs, fixed/demand charges, and duty."
+            )
+            s_md = st.number_input("Recorded Monthly Max Demand (kW)", min_value=0.0, value=sc.sanctioned_load_kw, key="sol_settle_md")
+            s_demand_tariff = st.checkbox("Apply 75% Contract Demand Billing Floor (Demand-Based Tariff)", value=False)
+            if st.button(f"Run Monthly Solar Settlement ({sc.billing_cycle})", key="btn_solar_settle"):
+                try:
+                    s_res = SolarMonthlySettlementEngine().settle(
+                        consumer=sc,
+                        tariff=s_tariff,
+                        billing_period=sc.billing_cycle,
+                        energy_records=c_records,
+                        ledger_entries=c_ledger,
+                        daily_bills=c_bills,
+                        recorded_max_demand_kw=s_md,
+                        is_demand_tariff=s_demand_tariff,
+                    )
+                    st.session_state.solar_settlements.append(s_res)
+                    st.session_state[f"pdf_solar_{sc.consumer_id}_{s_res['billing_period']}"] = (
+                        PDFGenerator.generate_solar_settlement_bill(sc, s_res)
+                    )
+                    st.success(f"Settled {s_res['billing_period']}. Next cycle: {s_res['next_billing_period']}")
+                    st.json(s_res)
+                except ValueError as exc:
+                    st.error(str(exc))
+
+            for s_item in st.session_state.solar_settlements:
+                if s_item["consumer_id"] == sc.consumer_id:
+                    pkey = f"pdf_solar_{sc.consumer_id}_{s_item['billing_period']}"
+                    if pkey in st.session_state and isinstance(st.session_state[pkey], bytes):
+                        st.download_button(
+                            f"⬇️ Download Solar Settlement PDF ({s_item['billing_period']})",
+                            data=st.session_state[pkey],
+                            file_name=f"Solar_Settlement_{sc.consumer_id}_{s_item['billing_period']}.pdf",
+                            mime="application/pdf",
+                        )

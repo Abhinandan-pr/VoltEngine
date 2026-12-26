@@ -19,9 +19,12 @@ from pydantic import BaseModel, Field
 from accounting.ledger_engine import LedgerEngine
 from billing.prepaid_daily import PrepaidDailyBilling
 from billing.prepaid_monthly import PrepaidMonthlyInvoice
+from billing.solar_daily import SolarDailyAccountingEngine
+from billing.solar_monthly import SolarMonthlySettlementEngine
 from models.consumer import Consumer
 from models.meter import Meter
 from models.period import Period
+from models.solar import SolarConsumer
 from models.tariff import Tariff
 from operations.recharge import RechargeOperation
 
@@ -91,6 +94,49 @@ class MonthlyInvoiceRequest(BaseModel):
     ledger_entries: List[LedgerLine] = Field(default_factory=list)
 
 
+class SolarConsumerInput(BaseModel):
+    consumer_id: str = Field(min_length=1, max_length=128)
+    meter_number: str = Field(min_length=1, max_length=64)
+    solar_connection_flag: bool = True
+    tariff_category: str = Field(default="DS-II", min_length=1, max_length=32)
+    solar_commissioning_date: date = date(2026, 1, 1)
+    billing_cycle: str = Field(default="2026-12", pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    sanctioned_load_kw: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    solar_capacity_kw: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    last_import_cumulative_kwh: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    last_export_cumulative_kwh: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    energy_credit_balance_kwh: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    meter_register_max_kwh: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
+
+
+class SolarDailyRequest(BaseModel):
+    consumer: SolarConsumerInput
+    tariff: TariffInput
+    reading_date: date
+    source_type: str = Field(default="INTERVAL", pattern=r"^(INTERVAL|CUMULATIVE_DELTA)$")
+    daily_import_kwh: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    daily_export_kwh: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    import_cumulative_kwh: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    export_cumulative_kwh: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    meter_status: str = Field(default="OK", pattern=r"^(OK|MISSING|COMM_FAILURE)$")
+    max_demand_kw: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    solar_generation_kwh: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    subsidy_rate: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+
+
+class SolarMonthlyRequest(BaseModel):
+    consumer: SolarConsumerInput
+    tariff: TariffInput
+    billing_period: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    energy_records: List[dict] = Field(default_factory=list)
+    ledger_entries: List[dict] = Field(default_factory=list)
+    daily_bills: List[dict] = Field(default_factory=list)
+    opening_carry_forward_credit_kwh: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    recorded_max_demand_kw: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    is_demand_tariff: bool = False
+    subsidy_rate: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+
+
 def _split_allowlist(variable: str) -> List[str]:
     return [value.strip() for value in os.getenv(variable, "").split(",") if value.strip()]
 
@@ -151,14 +197,50 @@ def health():
     return {"status": "ok", "service": "voltengine-billing"}
 
 
-@app.post("/v1/billing/daily", dependencies=[Depends(require_allowlisted_client)], tags=["billing"])
-def daily_billing(payload: DailyBillingRequest):
-    slabs = [slab.dict() for slab in payload.tariff.slabs]
+def _validate_slabs(tariff_input: TariffInput) -> List[dict]:
+    slabs = [slab.model_dump() for slab in tariff_input.slabs]
     if slabs[-1]["upto"] is not None:
         raise HTTPException(status_code=422, detail="The final tariff slab must have upto=null.")
-    for previous, current in zip(slabs, slabs[1:]):
-        if previous["upto"] is None or current["upto"] is None or current["upto"] <= previous["upto"]:
+    for slab in slabs[:-1]:
+        if slab["upto"] is None:
+            raise HTTPException(status_code=422, detail="Only the final tariff slab may have upto=null.")
+    for previous, current in zip(slabs[:-1], slabs[1:-1]):
+        if current["upto"] <= previous["upto"]:
             raise HTTPException(status_code=422, detail="Tariff slab limits must increase and end with upto=null.")
+    return slabs
+
+
+def _build_solar_consumer(data: SolarConsumerInput) -> SolarConsumer:
+    return SolarConsumer(
+        consumer_id=data.consumer_id,
+        meter_number=data.meter_number,
+        solar_connection_flag=data.solar_connection_flag,
+        tariff_category=data.tariff_category,
+        solar_commissioning_date=data.solar_commissioning_date.isoformat(),
+        billing_cycle=data.billing_cycle,
+        sanctioned_load_kw=data.sanctioned_load_kw,
+        solar_capacity_kw=data.solar_capacity_kw,
+        last_import_cumulative_kwh=data.last_import_cumulative_kwh,
+        last_export_cumulative_kwh=data.last_export_cumulative_kwh,
+        energy_credit_balance_kwh=data.energy_credit_balance_kwh,
+        meter_register_max_kwh=data.meter_register_max_kwh,
+    )
+
+
+def _build_solar_tariff(tariff_input: TariffInput, slabs: List[dict], subsidy_rate: float) -> dict:
+    return {
+        "slabs": slabs,
+        "fixed_charge": tariff_input.fixed_charge,
+        "duty_rate": tariff_input.duty_rate,
+        "subsidy_rate": subsidy_rate,
+        "demand_rate": tariff_input.demand_rate,
+        "excess_demand_multiplier": tariff_input.excess_demand_multiplier,
+    }
+
+
+@app.post("/v1/billing/daily", dependencies=[Depends(require_allowlisted_client)], tags=["billing"])
+def daily_billing(payload: DailyBillingRequest):
+    slabs = _validate_slabs(payload.tariff)
 
     consumer_data = payload.consumer
     consumer = Consumer(
@@ -211,3 +293,49 @@ def recharge(payload: RechargeRequest):
     )
     result = RechargeOperation.apply(consumer, payload.amount, payload.revise_installment)
     return {"consumerId": payload.consumer_id, **result}
+
+
+@app.post("/v1/solar/daily", dependencies=[Depends(require_allowlisted_client)], tags=["solar"])
+def solar_daily_accounting(payload: SolarDailyRequest):
+    slabs = _validate_slabs(payload.tariff)
+    consumer = _build_solar_consumer(payload.consumer)
+    tariff = _build_solar_tariff(payload.tariff, slabs, payload.subsidy_rate)
+    engine = SolarDailyAccountingEngine()
+    try:
+        return engine.process_daily_reading(
+            consumer=consumer,
+            tariff=tariff,
+            reading_date=payload.reading_date.isoformat(),
+            source_type=payload.source_type,
+            daily_import_kwh=payload.daily_import_kwh,
+            daily_export_kwh=payload.daily_export_kwh,
+            import_cumulative_kwh=payload.import_cumulative_kwh,
+            export_cumulative_kwh=payload.export_cumulative_kwh,
+            meter_status=payload.meter_status,
+            max_demand_kw=payload.max_demand_kw,
+            solar_generation_kwh=payload.solar_generation_kwh,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/v1/solar/monthly", dependencies=[Depends(require_allowlisted_client)], tags=["solar"])
+def solar_monthly_settlement(payload: SolarMonthlyRequest):
+    slabs = _validate_slabs(payload.tariff)
+    consumer = _build_solar_consumer(payload.consumer)
+    tariff = _build_solar_tariff(payload.tariff, slabs, payload.subsidy_rate)
+    engine = SolarMonthlySettlementEngine()
+    try:
+        return engine.settle(
+            consumer=consumer,
+            tariff=tariff,
+            billing_period=payload.billing_period,
+            energy_records=payload.energy_records,
+            ledger_entries=payload.ledger_entries,
+            daily_bills=payload.daily_bills,
+            opening_carry_forward_credit_kwh=payload.opening_carry_forward_credit_kwh,
+            recorded_max_demand_kw=payload.recorded_max_demand_kw,
+            is_demand_tariff=payload.is_demand_tariff,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
