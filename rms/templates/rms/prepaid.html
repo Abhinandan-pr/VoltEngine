@@ -1,0 +1,404 @@
+{% extends "rms/base.html" %}
+
+{% block title %}Prepaid Billing · VoltEngine RMS{% endblock %}
+{% block page_title %}Prepaid Billing Simulator{% endblock %}
+{% block page_subtitle %}Normal-to-Smart Conversion · ToD Daily DCC · D&amp;R Auto-Disconnection · Monthly True-Up Settlement{% endblock %}
+
+{% block content %}
+<!-- Top Selector & Section Tabs -->
+<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    {% if consumers %}
+      <form method="get" action="{% url 'rms:prepaid' %}" class="flex items-center gap-2">
+        <input type="hidden" name="section" value="{{ section }}" />
+        <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Consumer</label>
+        <select name="consumer" onchange="this.form.submit()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-900">
+          {% for c in consumers %}
+            <option value="{{ c.consumer_id }}" {% if active_consumer and c.consumer_id == active_consumer.consumer_id %}selected{% endif %}>
+              {{ c.consumer_id }} · {{ c.name }} ({{ c.category_id }})
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+    {% else %}
+      <span class="text-sm text-slate-500">No prepaid accounts yet. Convert a legacy account below or load demo data.</span>
+    {% endif %}
+    <a href="?{% if active_consumer %}consumer={{ active_consumer.consumer_id }}&{% endif %}section=conversion" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+      + Normal-to-Smart Conversion
+    </a>
+  </div>
+
+  {% if active_consumer %}
+    <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 text-xs font-semibold">
+      <a href="?consumer={{ active_consumer.consumer_id }}&section=profile" class="px-3 py-1.5 rounded-lg {% if section == 'profile' %}bg-indigo-600 text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">Profile &amp; Amendments</a>
+      <a href="?consumer={{ active_consumer.consumer_id }}&section=readings" class="px-3 py-1.5 rounded-lg {% if section == 'readings' %}bg-indigo-600 text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">Daily Readings (ToD DCC)</a>
+      <a href="?consumer={{ active_consumer.consumer_id }}&section=ledger" class="px-3 py-1.5 rounded-lg {% if section == 'ledger' %}bg-indigo-600 text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">DCC &amp; Ledger</a>
+      <a href="?consumer={{ active_consumer.consumer_id }}&section=finance" class="px-3 py-1.5 rounded-lg {% if section == 'finance' %}bg-indigo-600 text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">Finance &amp; Recharge</a>
+      <a href="?consumer={{ active_consumer.consumer_id }}&section=settlement" class="px-3 py-1.5 rounded-lg {% if section == 'settlement' %}bg-indigo-600 text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">Monthly Settlement</a>
+      <a href="?consumer={{ active_consumer.consumer_id }}&section=conversion" class="px-3 py-1.5 rounded-lg {% if section == 'conversion' %}bg-indigo-600 text-white{% else %}bg-slate-100 text-slate-700 hover:bg-slate-200{% endif %}">New Conversion</a>
+    </div>
+  {% endif %}
+</div>
+
+{% if section == 'conversion' or not active_consumer %}
+<!-- Normal-to-Smart Conversion -->
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+  <div>
+    <h2 class="text-base font-bold text-slate-900">Normal-to-Smart Conversion</h2>
+    <p class="text-xs text-slate-500 mt-1">Closes the normal-meter account, computes flat-rate unbilled energy + Bihar DPS, adjusts security deposit, and opens smart-prepaid service.</p>
+  </div>
+  <form method="post" action="{% url 'rms:prepaid_migrate' %}" class="space-y-5 text-sm">
+    {% csrf_token %}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Old Account No.</label>
+        <input type="text" name="old_acc" value="KNO-002" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Consumer Name</label>
+        <input type="text" name="name" value="Ananya Singh" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Address</label>
+        <input type="text" name="address" value="Patna, Bihar" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+        <select name="category_id" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+          {% for t in tariffs %}
+            <option value="{{ t.cat_id }}">{{ t.cat_id }} · {{ t.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Other Old Arrears (Rs.)</label>
+        <input type="number" step="0.01" min="0" name="old_arrear" value="0.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Security Deposit (Rs.)</label>
+        <input type="number" step="0.01" min="0" name="security_dep" value="1000.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Sanctioned Load (kW)</label>
+        <input type="number" step="0.5" min="0.5" name="load_kw" value="2.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Conversion Date</label>
+        <input type="date" name="mig_date" value="{{ today_str }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Prev Billed Reading</label>
+        <input type="number" step="0.1" min="0" name="prev_r" value="400.0" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Conversion Day Reading</label>
+        <input type="number" step="0.1" min="0" name="mig_r" value="450.0" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Recovery Days</label>
+        <input type="number" min="1" name="recovery_days" value="365" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+    </div>
+
+    <div class="rounded-xl bg-amber-50 border border-amber-200 p-4 space-y-3">
+      <div class="text-xs font-bold uppercase tracking-wider text-amber-900">Bihar FY 2026-27 DPS on Unpaid Previous Bill</div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Unpaid Bill Principal (Rs.)</label>
+          <input type="number" step="0.01" min="0" name="dps_principal" value="3000.0"
+                 hx-post="{% url 'rms:prepaid_dps_preview' %}" hx-trigger="change, keyup delay:300ms"
+                 hx-include="closest form" hx-target="#dps-preview-box"
+                 class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Previous Bill Due Date</label>
+          <input type="date" name="prior_due_date" value="2026-10-15"
+                 hx-post="{% url 'rms:prepaid_dps_preview' %}" hx-trigger="change"
+                 hx-include="closest form" hx-target="#dps-preview-box"
+                 class="w-full rounded-xl border border-amber-300 bg-white px-3 py-2" />
+        </div>
+        <div id="dps-preview-box" class="py-2 text-xs text-amber-800">
+          Adjust principal or due date to preview 1.5%/month DPS (10-day grace).
+        </div>
+      </div>
+    </div>
+
+    <button type="submit" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+      Convert to Smart Prepaid
+    </button>
+  </form>
+</div>
+{% endif %}
+
+{% if active_consumer and section != 'conversion' %}
+  <!-- Consumer Summary Strip -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+      <div class="text-xs font-semibold text-slate-500 uppercase">Wallet Balance</div>
+      <div class="mt-1 text-2xl font-extrabold {% if active_consumer.wallet_balance >= 0 %}text-slate-900{% else %}text-rose-600{% endif %}">
+        Rs. {{ active_consumer.wallet_balance|floatformat:2 }}
+      </div>
+      <div class="text-xs text-slate-500 mt-1">Active Month: {{ active_consumer.current_billing_month }}</div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+      <div class="text-xs font-semibold text-slate-500 uppercase">Arrear Balance</div>
+      <div class="mt-1 text-2xl font-extrabold text-amber-700">Rs. {{ active_consumer.arrear_balance|floatformat:2 }}</div>
+      <div class="text-xs text-slate-500 mt-1">Installment: Rs. {{ active_consumer.installment_daily|floatformat:2 }}/day</div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+      <div class="text-xs font-semibold text-slate-500 uppercase">Connection Status</div>
+      <div class="mt-2">
+        <span class="px-3 py-1 rounded-full text-xs font-bold {% if active_consumer.status == 'ACTIVE' %}bg-emerald-100 text-emerald-800{% else %}bg-rose-100 text-rose-800{% endif %}">
+          {{ active_consumer.status }}
+        </span>
+      </div>
+      <div class="text-xs text-slate-500 mt-2">Last Reading: {{ active_consumer.last_reading|floatformat:2 }} kWh</div>
+    </div>
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between">
+      <div>
+        <div class="text-xs font-semibold text-slate-500 uppercase">Sanctioned Master</div>
+        <div class="mt-1 text-sm font-bold text-slate-900">{{ active_consumer.category_id }} · {{ active_consumer.load_kw }} kW</div>
+      </div>
+      {% if active_consumer.conversion_details %}
+        <a href="{% url 'rms:prepaid_conversion_pdf' active_consumer.consumer_id %}" class="mt-2 inline-flex justify-center py-1.5 px-3 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">
+          Conversion Bill PDF
+        </a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if section == 'profile' %}
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+      <h2 class="text-sm font-bold text-slate-900">ToD Consumption &amp; Wallet Trajectory</h2>
+      <div class="h-64"><canvas id="prepaidChart"></canvas></div>
+    </div>
+    {% if active_consumer.amendments %}
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h3 class="text-sm font-bold text-slate-900 mb-3">Amendment History</h3>
+        <div class="overflow-x-auto">
+          <table class="min-w-full divide-y divide-slate-200 text-xs">
+            <thead class="bg-slate-50 uppercase text-slate-500">
+              <tr><th class="px-3 py-2 text-left">Date</th><th class="px-3 py-2 text-left">Type</th><th class="px-3 py-2 text-left">Details</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              {% for am in active_consumer.amendments %}
+                <tr><td class="px-3 py-2">{{ am.Date }}</td><td class="px-3 py-2 font-semibold">{{ am.Type }}</td><td class="px-3 py-2">{{ am.Details }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+
+  {% elif section == 'readings' %}
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+      <h2 class="text-sm font-bold text-slate-900 mb-4">Run Daily Prepaid DCC (ToD Enabled)</h2>
+      <form method="post" action="{% url 'rms:prepaid_dcc' %}" class="space-y-4 text-sm">
+        {% csrf_token %}
+        <input type="hidden" name="consumer_id" value="{{ active_consumer.consumer_id }}" />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Reading Date</label>
+            <input type="date" name="reading_date" value="{{ active_consumer.current_billing_month }}-04" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Max Demand (kW)</label>
+            <input type="number" step="0.1" min="0" name="max_demand" value="{{ active_consumer.load_kw }}" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <label class="flex items-center gap-2 text-xs font-semibold text-amber-800 pb-2.5">
+            <input type="checkbox" name="is_non_com" class="rounded border-slate-300" />
+            Non-Communicating Meter (Fixed Charge Only)
+          </label>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Normal Units (23:00-09:00)</label>
+            <input type="number" step="0.1" min="0" name="units_normal" value="3.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Off-Peak Units (09:00-17:00, -20%)</label>
+            <input type="number" step="0.1" min="0" name="units_offpeak" value="4.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Peak Units (17:00-23:00, Surcharge)</label>
+            <input type="number" step="0.1" min="0" name="units_peak" value="3.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+        </div>
+        <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+          Process Daily DCC
+        </button>
+      </form>
+    </div>
+
+  {% elif section == 'ledger' %}
+    <div class="space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm overflow-x-auto">
+        <h2 class="text-sm font-bold text-slate-900 mb-3">Daily Consumption Charges (DCC)</h2>
+        <table class="min-w-full divide-y divide-slate-200 text-xs">
+          <thead class="bg-slate-50 uppercase text-slate-500">
+            <tr>
+              <th class="px-3 py-2 text-left">Date</th>
+              <th class="px-3 py-2 text-right">Norm</th>
+              <th class="px-3 py-2 text-right">Off-Pk</th>
+              <th class="px-3 py-2 text-right">Peak</th>
+              <th class="px-3 py-2 text-right">Total</th>
+              <th class="px-3 py-2 text-right">ToD Adj</th>
+              <th class="px-3 py-2 text-right">Deducted</th>
+              <th class="px-3 py-2 text-right">Wallet</th>
+              <th class="px-3 py-2 text-left">Remarks</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for r in readings %}
+              <tr>
+                <td class="px-3 py-2 font-semibold">{{ r.reading_date }}</td>
+                <td class="px-3 py-2 text-right">{{ r.units_normal }}</td>
+                <td class="px-3 py-2 text-right text-emerald-700 font-semibold">{{ r.units_offpeak }}</td>
+                <td class="px-3 py-2 text-right text-rose-700 font-semibold">{{ r.units_peak }}</td>
+                <td class="px-3 py-2 text-right font-bold">{{ r.total_units }}</td>
+                <td class="px-3 py-2 text-right">{{ r.tod_adj|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right font-bold">Rs. {{ r.total_deducted|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right font-bold">Rs. {{ r.wallet_after|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-slate-500">{{ r.remarks }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="9" class="px-3 py-4 text-center text-slate-500">No DCC readings yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm overflow-x-auto">
+        <h2 class="text-sm font-bold text-slate-900 mb-3">Financial Ledger</h2>
+        <table class="min-w-full divide-y divide-slate-200 text-xs">
+          <thead class="bg-slate-50 uppercase text-slate-500">
+            <tr>
+              <th class="px-3 py-2 text-left">Date</th>
+              <th class="px-3 py-2 text-left">Description</th>
+              <th class="px-3 py-2 text-left">Type</th>
+              <th class="px-3 py-2 text-right">Amount (Rs.)</th>
+              <th class="px-3 py-2 text-right">Running Balance</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for l in ledger_entries %}
+              <tr>
+                <td class="px-3 py-2">{{ l.entry_date }}</td>
+                <td class="px-3 py-2">{{ l.description }}</td>
+                <td class="px-3 py-2 font-bold {% if l.entry_type == 'CREDIT' %}text-emerald-700{% elif l.entry_type == 'DEBIT' %}text-rose-700{% elif l.entry_type == 'INVOICE' %}text-indigo-700{% else %}text-slate-500{% endif %}">{{ l.entry_type }}</td>
+                <td class="px-3 py-2 text-right">{{ l.amount|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right font-bold">Rs. {{ l.running_balance|floatformat:2 }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="px-3 py-4 text-center text-slate-500">No ledger transactions yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  {% elif section == 'finance' %}
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="text-sm font-bold text-slate-900 mb-3">Wallet Recharge (Auto-Reconnect Enabled)</h2>
+        <form method="post" action="{% url 'rms:prepaid_recharge' %}" class="space-y-4 text-sm">
+          {% csrf_token %}
+          <input type="hidden" name="consumer_id" value="{{ active_consumer.consumer_id }}" />
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Recharge Amount (Rs.)</label>
+            <input type="number" step="1" min="1" name="amount" value="500" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">Process Recharge</button>
+        </form>
+      </div>
+
+      <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+        <h2 class="text-sm font-bold text-slate-900 mb-3">Arrear Clearance &amp; Installment Revision</h2>
+        <form method="post" action="{% url 'rms:prepaid_arrear' %}" class="space-y-4 text-sm">
+          {% csrf_token %}
+          <input type="hidden" name="consumer_id" value="{{ active_consumer.consumer_id }}" />
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Payment Amount (Max Rs. {{ active_consumer.arrear_balance|floatformat:2 }})</label>
+            <input type="number" step="0.01" min="0.01" name="amount" value="{{ active_consumer.arrear_balance|floatformat:2 }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">New Recovery Period (Days)</label>
+            <input type="number" min="1" max="730" name="recovery_days" value="365" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">Process Arrear Payment</button>
+        </form>
+      </div>
+    </div>
+
+  {% elif section == 'settlement' %}
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Monthly Prepaid Settlement &amp; True-Up</h2>
+          <p class="text-xs text-slate-500">Active Month: <strong>{{ active_consumer.current_billing_month }}</strong></p>
+        </div>
+        <form method="post" action="{% url 'rms:prepaid_settle' %}">
+          {% csrf_token %}
+          <input type="hidden" name="consumer_id" value="{{ active_consumer.consumer_id }}" />
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+            Generate Invoice for {{ active_consumer.current_billing_month }}
+          </button>
+        </form>
+      </div>
+
+      {% if settlements %}
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {% for s in settlements %}
+            <div class="rounded-xl border border-slate-200 p-4 bg-slate-50 space-y-2 text-xs">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-sm text-slate-900">Month: {{ s.month }}</span>
+                <a href="{% url 'rms:prepaid_settlement_pdf' active_consumer.consumer_id s.month %}" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white font-semibold">Download PDF</a>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div class="bg-white p-2 rounded border border-slate-200">Units: <strong>{{ s.payload.units }} kWh</strong></div>
+                <div class="bg-white p-2 rounded border border-slate-200">Shadow Bill: <strong>Rs. {{ s.payload.shadow_bill|floatformat:2 }}</strong></div>
+                <div class="bg-white p-2 rounded border border-slate-200">Daily Deducted: <strong>Rs. {{ s.payload.daily_deducted|floatformat:2 }}</strong></div>
+                <div class="bg-white p-2 rounded border border-slate-200">True-Up Adj: <strong>Rs. {{ s.payload.adjustment|floatformat:2 }}</strong></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-sm text-slate-500">No monthly settlements generated yet.</p>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if active_consumer and section == 'profile' %}
+<script>
+(function () {
+  const canvas = document.getElementById('prepaidChart');
+  if (!canvas) return;
+  const d = {{ prepaid_chart_payload|safe }};
+  new Chart(canvas, {
+    type: 'bar',
+    data: {
+      labels: d.labels.length ? d.labels : ['No readings'],
+      datasets: [
+        { label: 'Normal (kWh)', data: d.normal, backgroundColor: 'rgba(100,116,139,0.75)', stack: 'u' },
+        { label: 'Off-Peak (kWh)', data: d.offpeak, backgroundColor: 'rgba(16,185,129,0.8)', stack: 'u' },
+        { label: 'Peak (kWh)', data: d.peak, backgroundColor: 'rgba(244,63,94,0.8)', stack: 'u' },
+        { label: 'Wallet (Rs.)', data: d.wallet, type: 'line', borderColor: 'rgba(79,70,229,1)', yAxisID: 'y1', tension: 0.25 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: { beginAtZero: true, title: { display: true, text: 'Units (kWh)' } },
+        y1: { position: 'right', grid: { drawOnChartArea: false }, title: { display: true, text: 'Wallet (Rs.)' } }
+      }
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

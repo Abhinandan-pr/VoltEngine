@@ -1,0 +1,65 @@
+{% extends "rms/base.html" %}
+
+{% block title %}Tariff Masters · VoltEngine RMS{% endblock %}
+{% block page_title %}Tariff Masters{% endblock %}
+{% block page_subtitle %}Configured BERC Retail Tariff Categories, Slabs, ToD Adjustments &amp; Subsidies{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  {% for t in tariffs %}
+    <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700">{{ t.cat_id }}</span>
+          <h2 class="mt-2 text-lg font-bold text-slate-900">{{ t.name }}</h2>
+        </div>
+        <div class="text-right">
+          <div class="text-xs text-slate-500">Fixed Charge</div>
+          <div class="text-lg font-extrabold text-slate-900">Rs. {{ t.fixed_charge|floatformat:2 }}/mo</div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div class="text-slate-500">Demand Rate</div>
+          <div class="font-bold text-slate-900 mt-0.5">Rs. {{ t.demand_rate|floatformat:2 }}</div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div class="text-slate-500">Subsidy</div>
+          <div class="font-bold text-emerald-700 mt-0.5">Rs. {{ t.subsidy_rate|floatformat:2 }}/kWh</div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div class="text-slate-500">Duty Rate</div>
+          <div class="font-bold text-slate-900 mt-0.5">{{ t.duty_rate }}</div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div class="text-slate-500">ToD Peak / Off-Pk</div>
+          <div class="font-bold text-slate-900 mt-0.5">+{{ t.tod_peak_surcharge }} / -{{ t.tod_offpeak_rebate }}</div>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Energy Slabs</h3>
+        <div class="overflow-hidden rounded-xl border border-slate-200">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+              <tr>
+                <th class="px-4 py-2 text-left">Upto kWh</th>
+                <th class="px-4 py-2 text-right">Rate (Rs./kWh)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 bg-white">
+              {% for s in t.display_slabs %}
+                <tr>
+                  <td class="px-4 py-2 font-medium text-slate-800">{{ s.upto }}</td>
+                  <td class="px-4 py-2 text-right font-bold text-slate-900">Rs. {{ s.rate|floatformat:2 }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

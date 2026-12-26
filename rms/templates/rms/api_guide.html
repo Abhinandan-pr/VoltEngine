@@ -1,0 +1,70 @@
+{% extends "rms/base.html" %}
+
+{% block title %}HTTP API Guide · VoltEngine RMS{% endblock %}
+{% block page_title %}HTTP Billing &amp; SolarNet API Guide{% endblock %}
+{% block page_subtitle %}Stateless FastAPI Integration Reference (http_api.py){% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h2 class="text-base font-bold text-slate-900">Stateless Integration Architecture</h2>
+      <p class="text-sm text-slate-600 mt-1">
+        External RMS/MDM applications can call the FastAPI service protected by <code class="px-1.5 py-0.5 bg-slate-100 rounded text-xs">VOLTENGINE_API_KEYS</code> and <code class="px-1.5 py-0.5 bg-slate-100 rounded text-xs">VOLTENGINE_ALLOWED_IPS</code>.
+      </p>
+    </div>
+    {% if has_api_pdf %}
+      <a href="{% url 'rms:api_guide_pdf' %}" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+        Download API Guide PDF
+      </a>
+    {% endif %}
+  </div>
+
+  <div class="overflow-x-auto rounded-xl border border-slate-200">
+    <table class="min-w-full divide-y divide-slate-200 text-sm">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr>
+          <th class="px-4 py-2.5 text-left">Method</th>
+          <th class="px-4 py-2.5 text-left">Endpoint</th>
+          <th class="px-4 py-2.5 text-left">Purpose</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        <tr><td class="px-4 py-2.5 font-mono text-xs font-bold text-emerald-700">GET</td><td class="px-4 py-2.5 font-mono text-xs">/health</td><td class="px-4 py-2.5 text-slate-600">Public health check</td></tr>
+        <tr><td class="px-4 py-2.5 font-mono text-xs font-bold text-indigo-700">POST</td><td class="px-4 py-2.5 font-mono text-xs">/v1/solar/daily</td><td class="px-4 py-2.5 text-slate-600">SolarNet 360 daily import/export &amp; energy-credit ledger calculation</td></tr>
+        <tr><td class="px-4 py-2.5 font-mono text-xs font-bold text-indigo-700">POST</td><td class="px-4 py-2.5 font-mono text-xs">/v1/solar/monthly</td><td class="px-4 py-2.5 text-slate-600">SolarNet 360 Layer 2 monthly regulatory settlement</td></tr>
+        <tr><td class="px-4 py-2.5 font-mono text-xs font-bold text-indigo-700">POST</td><td class="px-4 py-2.5 font-mono text-xs">/v1/billing/daily</td><td class="px-4 py-2.5 text-slate-600">Stateless daily prepaid billing</td></tr>
+        <tr><td class="px-4 py-2.5 font-mono text-xs font-bold text-indigo-700">POST</td><td class="px-4 py-2.5 font-mono text-xs">/v1/billing/monthly</td><td class="px-4 py-2.5 text-slate-600">Monthly prepaid invoice summary</td></tr>
+        <tr><td class="px-4 py-2.5 font-mono text-xs font-bold text-indigo-700">POST</td><td class="px-4 py-2.5 font-mono text-xs">/v1/billing/recharge</td><td class="px-4 py-2.5 text-slate-600">Apply prepaid wallet recharge</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div>
+    <h3 class="text-sm font-bold text-slate-900 mb-2">Sample Request: POST /v1/solar/daily</h3>
+    <pre class="bg-slate-900 text-slate-100 rounded-xl p-4 text-xs overflow-x-auto">{
+  "consumer": {
+    "consumer_id": "SOL-100245",
+    "meter_number": "SM-BIH-5KW-01",
+    "tariff_category": "DS-II",
+    "billing_cycle": "2026-12",
+    "sanctioned_load_kw": 5.0,
+    "solar_capacity_kw": 5.0,
+    "energy_credit_balance_kwh": 0.0
+  },
+  "tariff": {
+    "slabs": [{"upto": 50, "rate": 3.1}, {"upto": 100, "rate": 3.6}, {"upto": null, "rate": 4.1}],
+    "fixed_charge": 120.0,
+    "duty_rate": 0.05,
+    "dps_monthly_rate": 0.015,
+    "demand_rate": 250.0,
+    "excess_demand_multiplier": 1.5
+  },
+  "reading_date": "2026-12-01",
+  "source_type": "INTERVAL",
+  "daily_import_kwh": 12.0,
+  "daily_export_kwh": 18.0
+}</pre>
+  </div>
+</div>
+{% endblock %}

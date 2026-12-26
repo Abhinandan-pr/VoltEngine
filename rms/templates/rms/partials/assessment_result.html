@@ -1,0 +1,41 @@
+{% if error %}
+  <div class="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-800 font-medium">
+    {{ error }}
+  </div>
+{% elif kind == 'defective' %}
+  <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2">
+    <div class="text-sm font-bold text-emerald-900">{{ meter_event }} Meter · {{ outage_days }} Day(s)</div>
+    <div class="text-xs text-emerald-800">Basis: {{ result.basis }}</div>
+    <div class="grid grid-cols-3 gap-3 pt-2">
+      <div class="bg-white rounded-lg p-3 border border-emerald-100">
+        <div class="text-[11px] text-slate-500">Monthly Avg</div>
+        <div class="text-base font-bold text-slate-900">{{ result.monthly_average|floatformat:2 }} kWh</div>
+      </div>
+      <div class="bg-white rounded-lg p-3 border border-emerald-100">
+        <div class="text-[11px] text-slate-500">Assessed Units</div>
+        <div class="text-base font-bold text-slate-900">{{ result.assessed_units|floatformat:2 }} kWh</div>
+      </div>
+      <div class="bg-white rounded-lg p-3 border border-emerald-100">
+        <div class="text-[11px] text-slate-500">Net Adjustment</div>
+        <div class="text-base font-bold text-indigo-700">{{ result.adjustment_units|floatformat:2 }} kWh</div>
+      </div>
+    </div>
+  </div>
+{% elif kind == 'demand' %}
+  <div class="rounded-xl bg-indigo-50 border border-indigo-200 p-4 grid grid-cols-2 gap-3">
+    <div class="bg-white rounded-lg p-3 border border-indigo-100">
+      <div class="text-[11px] text-slate-500">Billing Demand</div>
+      <div class="text-base font-bold text-indigo-700">{{ result.billing_demand_kw|floatformat:2 }} kW</div>
+    </div>
+    <div class="bg-white rounded-lg p-3 border border-indigo-100">
+      <div class="text-[11px] text-slate-500">75% Contract Floor</div>
+      <div class="text-base font-bold text-slate-900">{{ result.75pct_floor_kw|floatformat:2 }} kW</div>
+    </div>
+  </div>
+{% elif kind == 'lfdh' %}
+  <div class="rounded-xl bg-amber-50 border border-amber-200 p-4">
+    <div class="text-xs font-semibold text-amber-800">{{ category }} (Factor {{ factor }})</div>
+    <div class="mt-1 text-xl font-extrabold text-amber-950">{{ assessed|floatformat:2 }} kWh</div>
+    <div class="mt-1 text-xs text-amber-800">Unauthorized-use assessment units (L &times; F &times; D &times; H). Requires reasoned assessment order.</div>
+  </div>
+{% endif %}

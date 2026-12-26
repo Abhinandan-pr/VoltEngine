@@ -8,266 +8,17 @@ import math
 from pathlib import Path
 
 from models.solar import SolarConsumer
+from billing.pdf_generator import HAS_FPDF, PDFGenerator
+from billing.simulator_engines import (
+    DEFAULT_TARIFF_CATEGORIES,
+    DPSEngine,
+    DemandAssessmentEngine,
+    LFDHEngine,
+    MeterAssessmentEngine,
+    SlabEngine,
+)
 from billing.solar_daily import ACTIVE_READING_STATUSES, SolarDailyAccountingEngine
 from billing.solar_monthly import SolarMonthlySettlementEngine
-
-# Attempt to import FPDF for PDF Generation
-try:
-    from fpdf import FPDF
-    HAS_FPDF = True
-except ImportError:
-    HAS_FPDF = False
-    FPDF = None
-
-# ==========================================
-# 0. PDF GENERATOR UTILITY (FILE-BUFFER FIX)
-# ==========================================
-class PDFGenerator:
-    @staticmethod
-    def _draw_section_header(pdf, title):
-        pdf.set_font("Arial", 'B', 11)
-        pdf.set_fill_color(32, 74, 135) # Dark Blue
-        pdf.set_text_color(255, 255, 255)
-        pdf.cell(190, 8, f"  {title}", border=1, ln=True, fill=True)
-        pdf.set_text_color(0, 0, 0)
-
-    @staticmethod
-    def _draw_row(pdf, col1, col2, col3="", col4="", is_bold=False, fill=False):
-        pdf.set_font("Arial", 'B' if is_bold else '', 10)
-        if fill: pdf.set_fill_color(240, 240, 240)
-        
-        if col3 == "" and col4 == "":
-            pdf.cell(140, 7, f"  {col1}", border=1, fill=fill)
-            pdf.cell(50, 7, f"{col2}  ", border=1, ln=True, align='R', fill=fill)
-        else:
-            pdf.cell(70, 7, f"  {col1}", border=1, fill=fill)
-            pdf.cell(40, 7, f"{col2}  ", border=1, align='R', fill=fill)
-            pdf.cell(40, 7, f"{col3}  ", border=1, align='R', fill=fill)
-            pdf.cell(40, 7, f"{col4}  ", border=1, ln=True, align='R', fill=fill)
-
-    @staticmethod
-    def _get_clean_pdf_bytes(pdf):
-        """Bulletproof method to extract PDF bytes without encoding corruption."""
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as tmp:
-            temp_path = tmp.name
-            
-        try:
-            # Let FPDF write to a physical file natively
-            try:
-                pdf.output(temp_path)
-            except Exception:
-                pdf.output(name=temp_path, dest='F')
-                
-            # Read the clean binary data
-            with open(temp_path, "rb") as f:
-                pdf_bytes = f.read()
-                
-            return pdf_bytes
-            
-        finally:
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-
-    @staticmethod
-    def generate_conversion_bill(consumer, details):
-        if not HAS_FPDF: return b"FPDF not installed."
-        pdf = FPDF()
-        pdf.add_page()
-        
-        # --- HEADER ---
-        pdf.set_font("Arial", 'B', 16)
-        pdf.set_text_color(32, 74, 135)
-        pdf.cell(0, 10, "VOLTENGINE DISCOM UTILITY", ln=True, align='C')
-        pdf.set_font("Arial", 'B', 12)
-        pdf.cell(0, 8, "NORMAL-TO-SMART CONVERSION BILL", ln=True, align='C')
-        pdf.set_text_color(0, 0, 0)
-        pdf.ln(5)
-        
-        # --- CONSUMER DETAILS ---
-        pdf.set_font("Arial", '', 10)
-        pdf.cell(40, 7, "Consumer ID:", border=1)
-        pdf.cell(150, 7, f" {consumer.consumer_id}", border=1, ln=True)
-        pdf.cell(40, 7, "Consumer Name:", border=1)
-        pdf.cell(150, 7, f" {consumer.name}", border=1, ln=True)
-        pdf.cell(40, 7, "Address:", border=1)
-        pdf.cell(150, 7, f" {consumer.address}", border=1, ln=True)
-        pdf.cell(40, 7, "Category & Load:", border=1)
-        pdf.cell(150, 7, f" {consumer.category_id} | {consumer.load_kw} KW", border=1, ln=True)
-        pdf.cell(40, 7, "Conversion Date:", border=1)
-        pdf.cell(150, 7, f" {details['mig_date']}", border=1, ln=True)
-        pdf.ln(5)
-        
-        # --- SECTION A: UNBILLED PERIOD ---
-        PDFGenerator._draw_section_header(pdf, "A. UNBILLED PERIOD CALCULATION (FLAT RATE)")
-        PDFGenerator._draw_row(pdf, "Previous Billed Reading", details['prev_r'])
-        PDFGenerator._draw_row(pdf, "Conversion Day Reading", details['mig_r'], fill=True)
-        PDFGenerator._draw_row(pdf, "Units for Unbilled Period", details['units'], is_bold=True)
-        
-        pdf.set_font("Arial", 'B', 10)
-        pdf.set_fill_color(220, 220, 220)
-        pdf.cell(190, 7, "  Detail Breakdown:", border=1, ln=True, fill=True)
-        
-        for slab in details['slab_breakdown']:
-            PDFGenerator._draw_row(pdf, f"   {slab['desc']}", f"Rs. {slab['charge']:.2f}")
-            
-        PDFGenerator._draw_row(pdf, "Gross Energy Charge:", f"Rs. {details['gross_ec']:.2f}", is_bold=True, fill=True)
-        PDFGenerator._draw_row(pdf, "Less: Subsidy:", f"-Rs. {details['subsidy']:.2f}")
-        PDFGenerator._draw_row(pdf, "Fixed Charges (Prorated):", f"Rs. {details['fc']:.2f}")
-        PDFGenerator._draw_row(pdf, "Electricity Duty:", f"Rs. {details['duty']:.2f}")
-        PDFGenerator._draw_row(pdf, "DPS (Delayed Payment Surcharge):", f"Rs. {details.get('dps', 0):.2f}")
-        PDFGenerator._draw_row(pdf, "Total Unbilled Amount:", f"Rs. {details['total_unbilled']:.2f}", is_bold=True, fill=True)
-        pdf.ln(5)
-
-        # --- SECTION B: RECONCILIATION ---
-        PDFGenerator._draw_section_header(pdf, "B. ACCOUNT RECONCILIATION")
-        PDFGenerator._draw_row(pdf, "Old Arrear:", f"Rs. {details['old_arrear']:.2f}")
-        PDFGenerator._draw_row(pdf, "Add: Unbilled Amount:", f"Rs. {details['total_unbilled']:.2f}")
-        total_out = details['old_arrear'] + details['total_unbilled']
-        PDFGenerator._draw_row(pdf, "Total Outstanding:", f"Rs. {total_out:.2f}", is_bold=True, fill=True)
-        PDFGenerator._draw_row(pdf, "Less: Security Deposit:", f"-Rs. {details['sec_dep']:.2f}")
-        
-        # Highlighted final balances
-        pdf.set_font("Arial", 'B', 11)
-        pdf.set_fill_color(32, 74, 135)
-        pdf.set_text_color(255, 255, 255)
-        pdf.cell(140, 8, "  OPENING ARREAR (Prepaid):", border=1, fill=True)
-        pdf.cell(50, 8, f"Rs. {consumer.arrear_balance:.2f}  ", border=1, ln=True, align='R', fill=True)
-        pdf.cell(140, 8, "  OPENING WALLET BALANCE:", border=1, fill=True)
-        pdf.cell(50, 8, f"Rs. {consumer.wallet_balance:.2f}  ", border=1, ln=True, align='R', fill=True)
-        pdf.set_text_color(0, 0, 0)
-        
-        pdf.ln(5)
-        pdf.set_font("Arial", 'B', 10)
-        pdf.cell(190, 6, "Remarks:", ln=True)
-        pdf.set_font("Arial", '', 10)
-        pdf.cell(190, 6, f"   * Recovery Days: {details['rec_days']} Days", ln=True)
-        pdf.cell(190, 6, f"   * Installment Per Day: Rs. {consumer.installment.get('daily', 0):.2f}", ln=True)
-
-        return PDFGenerator._get_clean_pdf_bytes(pdf)
-
-    @staticmethod
-    def generate_settlement_bill(consumer, res):
-        if not HAS_FPDF: return b"FPDF not installed."
-        pdf = FPDF()
-        pdf.add_page()
-        
-        # --- HEADER ---
-        pdf.set_font("Arial", 'B', 16)
-        pdf.set_text_color(32, 74, 135)
-        pdf.cell(0, 10, "VOLTENGINE DISCOM", ln=True, align='C')
-        pdf.set_font("Arial", 'B', 12)
-        pdf.cell(0, 8, "MONTHLY PREPAID SETTLEMENT INVOICE", ln=True, align='C')
-        pdf.set_text_color(0, 0, 0)
-        pdf.ln(2)
-        
-        # Metadata table
-        pdf.set_font("Arial", '', 10)
-        pdf.cell(95, 7, f" Billing Month : {res['month']}", border=1)
-        pdf.cell(95, 7, f" Invoice Date : {datetime.now().strftime('%d-%m-%Y')}", border=1, ln=True)
-        pdf.cell(95, 7, f" Consumer ID : {consumer.consumer_id}", border=1)
-        pdf.cell(95, 7, f" Category : {consumer.category_id} | Load: {consumer.load_kw}KW", border=1, ln=True)
-        pdf.ln(5)
-
-        # --- SECTION A: ACTUAL MONTHLY CHARGES ---
-        PDFGenerator._draw_section_header(pdf, "A. ACTUAL MONTHLY CHARGES (SHADOW BILL)")
-        PDFGenerator._draw_row(pdf, "Total Units (KWh)", f"{res['units']:.2f} KWh", is_bold=True, fill=True)
-        
-        # NEW: ToD Breakdown
-        pdf.set_font("Arial", 'I', 9)
-        PDFGenerator._draw_row(pdf, "   - Normal Slot (23:00 - 09:00)", f"{res.get('total_norm', 0):.2f} KWh")
-        PDFGenerator._draw_row(pdf, "   - Off-Peak Slot (09:00 - 17:00)", f"{res.get('total_offpeak', 0):.2f} KWh")
-        PDFGenerator._draw_row(pdf, "   - Peak Slot (17:00 - 23:00)", f"{res.get('total_peak', 0):.2f} KWh")
-        pdf.set_font("Arial", '', 10)
-
-        PDFGenerator._draw_row(pdf, "Gross Energy Charge (Inc. ToD)", f"Rs. {res['gross_ec']:.2f}")
-        PDFGenerator._draw_row(pdf, "Less: Govt Subsidy", f"-Rs. {res['subsidy']:.2f}")
-        PDFGenerator._draw_row(pdf, "Net Energy Charge", f"Rs. {res['net_ec']:.2f}", is_bold=True)
-        PDFGenerator._draw_row(pdf, "Electricity Duty", f"Rs. {res['duty']:.2f}")
-        PDFGenerator._draw_row(pdf, "Fixed Charge", f"Rs. {res['fc']:.2f}")
-        PDFGenerator._draw_row(pdf, "[A] TOTAL ACTUAL MONTHLY CHARGES", f"Rs. {res['shadow_bill']:.2f}", is_bold=True, fill=True)
-        pdf.ln(5)
-
-        # --- SECTION B: DAILY DEDUCTIONS ---
-        PDFGenerator._draw_section_header(pdf, "B. DAILY PREPAID DEDUCTIONS (ALREADY PAID)")
-        PDFGenerator._draw_row(pdf, "Total Daily Energy Deducted", f"Rs. {res['daily_energy']:.2f}")
-        PDFGenerator._draw_row(pdf, "Total Daily Fixed Deducted", f"Rs. {res['daily_fc']:.2f}")
-        PDFGenerator._draw_row(pdf, "Total Daily Duty Deducted", f"Rs. {res['daily_duty']:.2f}")
-        PDFGenerator._draw_row(pdf, "[B] TOTAL ALREADY DEDUCTED", f"Rs. {res['daily_deducted']:.2f}", is_bold=True, fill=True)
-        pdf.ln(5)
-
-        # --- SECTION C: TRUE-UP ---
-        PDFGenerator._draw_section_header(pdf, "C. TRUE-UP SETTLEMENT")
-        pdf.set_font("Arial", 'B', 10)
-        pdf.set_fill_color(220, 220, 220)
-        pdf.cell(70, 7, "  Component", border=1, fill=True)
-        pdf.cell(40, 7, "Actual (A)  ", border=1, align='R', fill=True)
-        pdf.cell(40, 7, "Deducted (B)  ", border=1, align='R', fill=True)
-        pdf.cell(40, 7, "Difference  ", border=1, ln=True, align='R', fill=True)
-        
-        PDFGenerator._draw_row(pdf, "Energy Charge", f"{res['net_ec']:.2f}", f"{res['daily_energy']:.2f}", f"{(res['net_ec'] - res['daily_energy']):.2f}")
-        PDFGenerator._draw_row(pdf, "Fixed Charge", f"{res['fc']:.2f}", f"{res['daily_fc']:.2f}", f"{(res['fc'] - res['daily_fc']):.2f}")
-        PDFGenerator._draw_row(pdf, "Duty", f"{res['duty']:.2f}", f"{res['daily_duty']:.2f}", f"{(res['duty'] - res['daily_duty']):.2f}")
-        
-        diff = res['shadow_bill'] - res['daily_deducted']
-        pdf.set_font("Arial", 'B', 11)
-        adj_text = f"DEBIT of Rs. {diff:.2f}" if diff > 0 else f"CREDIT of Rs. {abs(diff):.2f}" if diff < 0 else "NIL"
-        pdf.cell(190, 8, f"  Net True-Up Adjustment: {adj_text} applied to wallet.", border=1, ln=True)
-        pdf.ln(5)
-
-        # --- SECTION D: LEDGER & ARREARS ---
-        PDFGenerator._draw_section_header(pdf, "D. ARREAR & FINANCIAL LEDGER")
-        # NEW: Show the installments collected
-        PDFGenerator._draw_row(pdf, "Arrear Installments Recovered This Month:", f"Rs. {res.get('total_inst', 0):.2f}")
-        PDFGenerator._draw_row(pdf, "Remaining Arrear Balance:", f"Rs. {consumer.arrear_balance:.2f}")
-        PDFGenerator._draw_row(pdf, "Closing Wallet Balance:", f"Rs. {consumer.wallet_balance:.2f}", is_bold=True, fill=True)
-        
-        pdf.ln(8)
-        pdf.set_font("Arial", 'I', 8)
-        pdf.cell(0, 5, "This is a system-generated settlement statement. Please maintain sufficient wallet balance availability.", ln=True, align='C')
-
-        return PDFGenerator._get_clean_pdf_bytes(pdf)
-
-    @staticmethod
-    def generate_solar_settlement_bill(consumer, res):
-        if not HAS_FPDF: return b"FPDF not installed."
-        pdf = FPDF()
-        pdf.add_page()
-
-        pdf.set_font("Arial", 'B', 16)
-        pdf.set_text_color(32, 74, 135)
-        pdf.cell(0, 10, "VOLTENGINE DISCOM - SOLARNET 360", ln=True, align='C')
-        pdf.set_font("Arial", 'B', 12)
-        pdf.cell(0, 8, "MONTHLY SOLAR NET-METERING SETTLEMENT", ln=True, align='C')
-        pdf.set_text_color(0, 0, 0)
-        pdf.ln(2)
-
-        pdf.set_font("Arial", '', 10)
-        pdf.cell(95, 7, f" Billing Period : {res['billing_period']}", border=1)
-        pdf.cell(95, 7, f" Invoice Date : {datetime.now().strftime('%d-%m-%Y')}", border=1, ln=True)
-        pdf.cell(95, 7, f" Consumer ID : {consumer.consumer_id}", border=1)
-        pdf.cell(95, 7, f" Meter / Cap : {consumer.meter_number} | {consumer.solar_capacity_kw} kW", border=1, ln=True)
-        pdf.ln(5)
-
-        PDFGenerator._draw_section_header(pdf, "A. NET-METERING ENERGY ACCOUNTING (BERC LAYER 2)")
-        PDFGenerator._draw_row(pdf, "Opening Carry-Forward Credit", f"{res['opening_carry_forward_credit_kwh']:.2f} kWh")
-        PDFGenerator._draw_row(pdf, "Total Grid Import (Verified)", f"{res['total_import_kwh']:.2f} kWh")
-        PDFGenerator._draw_row(pdf, "Total Grid Export (Verified)", f"{res['total_export_kwh']:.2f} kWh")
-        PDFGenerator._draw_row(pdf, "Net Billed Units", f"{res['net_billed_units_kwh']:.2f} kWh", is_bold=True, fill=True)
-        PDFGenerator._draw_row(pdf, "Closing Carry-Forward Credit", f"{res['closing_carry_forward_credit_kwh']:.2f} kWh", is_bold=True)
-        pdf.ln(5)
-
-        PDFGenerator._draw_section_header(pdf, "B. REGULATORY CHARGES & RECONCILIATION")
-        PDFGenerator._draw_row(pdf, "Gross Energy Charge (Net Units)", f"Rs. {res['gross_energy_charge']:.2f}")
-        PDFGenerator._draw_row(pdf, "Less: Govt Subsidy", f"-Rs. {res['subsidy']:.2f}")
-        PDFGenerator._draw_row(pdf, "Net Energy Charge", f"Rs. {res['net_energy_charge']:.2f}", is_bold=True)
-        PDFGenerator._draw_row(pdf, "Fixed Charge", f"Rs. {res['fixed_charge']:.2f}")
-        PDFGenerator._draw_row(pdf, "Demand Charge", f"Rs. {res['demand_charge']:.2f}")
-        PDFGenerator._draw_row(pdf, "Electricity Duty", f"Rs. {res['electricity_duty']:.2f}")
-        PDFGenerator._draw_row(pdf, "TOTAL REGULATORY BILL", f"Rs. {res['total_regulatory_bill']:.2f}", is_bold=True, fill=True)
-        PDFGenerator._draw_row(pdf, "Provisional Daily Estimates (Sum)", f"Rs. {res['provisional_daily_estimated_total']:.2f}")
-        PDFGenerator._draw_row(pdf, "Reconciliation Variance", f"Rs. {res['reconciliation_variance']:.2f}", is_bold=True)
-
-        return PDFGenerator._get_clean_pdf_bytes(pdf)
 
 # ==========================================
 # 1. DATA MANAGER
@@ -277,20 +28,8 @@ class DataManager:
     def init():
         if 'categories' not in st.session_state:
             st.session_state.categories = {
-                "DS-II": {
-                    "cat_id": "DS-II", "name": "Domestic Rural", "fixed_charge": 120.0,
-                    "demand_rate": 250.0, "subsidy_rate": 1.00, "duty_rate": 0.05,
-                    "tod_peak_surcharge": 0.10, # +10% 
-                    "tod_offpeak_rebate": 0.20, # -20%
-                    "slabs": [{"Upto KWh": 50, "Rate (₹)": 3.10}, {"Upto KWh": 100, "Rate (₹)": 3.60}, {"Upto KWh": 999999, "Rate (₹)": 4.10}]
-                },
-                "NDS-I": { 
-                    "cat_id": "NDS-I", "name": "Non-Domestic Urban", "fixed_charge": 250.0,
-                    "demand_rate": 400.0, "subsidy_rate": 0.00, "duty_rate": 0.08,
-                    "tod_peak_surcharge": 0.20, # +20%
-                    "tod_offpeak_rebate": 0.20, # -20%
-                    "slabs": [{"Upto KWh": 100, "Rate (₹)": 5.50}, {"Upto KWh": 999999, "Rate (₹)": 6.50}]
-                }
+                k: {**v, "slabs": [dict(s) for s in v["slabs"]]}
+                for k, v in DEFAULT_TARIFF_CATEGORIES.items()
             }
         if 'consumers' not in st.session_state: st.session_state.consumers = {}
         if 'ledger' not in st.session_state: st.session_state.ledger = []
@@ -375,37 +114,7 @@ class PaymentEngine:
         DataManager.add_ledger_entry(datetime.now().date(), consumer.consumer_id, f"Arrear Payment Received", 0.0, "INFO", consumer.wallet_balance)
         return paid_amount
 
-class SlabEngine:
-    @staticmethod
-    def calculate_energy_charge_with_breakdown(units, slabs):
-        units = float(units)
-        if not math.isfinite(units) or units < 0:
-            raise ValueError("Units must be a non-negative finite number.")
-        if not slabs:
-            raise ValueError("At least one tariff slab is required.")
-        sorted_slabs = sorted(slabs, key=lambda x: x['Upto KWh'])
-        charge = 0.0
-        remaining_units = units
-        prev_limit = 0
-        breakdown = []
-        
-        for slab in sorted_slabs:
-            slab_size = slab['Upto KWh'] - prev_limit
-            if remaining_units <= 0: break
-            units_in_slab = min(remaining_units, slab_size)
-            cost = units_in_slab * slab['Rate (₹)']
-            charge += cost
-            
-            upper_label = "Above" if slab['Upto KWh'] > 90000 else f"{slab['Upto KWh']}"
-            breakdown.append({
-                "desc": f"{prev_limit+1}-{upper_label} Units @ Rs.{slab['Rate (₹)']}",
-                "charge": cost
-            })
-            
-            remaining_units -= units_in_slab
-            prev_limit = slab['Upto KWh']
-            
-        return charge, breakdown
+# Shared SlabEngine, MeterAssessmentEngine, LFDHEngine, DPSEngine, DemandAssessmentEngine imported above.
 
 class MigrationEngine:
     @staticmethod
@@ -463,80 +172,6 @@ class MigrationEngine:
         
         return c, pdf_details
 
-
-class MeterAssessmentEngine:
-    """Bihar Supply Code 9.16 energy assessment for a non-functional meter."""
-    @staticmethod
-    def assess_defective_meter(history_units, history_months, outage_days,
-                               previously_billed_units=0, check_meter_units=None,
-                               monthly_minimum_units=0):
-        vals = (history_units, outage_days, previously_billed_units,
-                monthly_minimum_units)
-        if any(not math.isfinite(float(v)) or float(v) < 0 for v in vals):
-            raise ValueError("Meter assessment values must be non-negative and finite.")
-        if history_months not in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12):
-            raise ValueError("History period must be between 1 and 12 months.")
-        if history_months < 12:
-            basis = "Actual functional history (new consumer / under 12 months)"
-        else:
-            basis = "Average consumption over previous 12 months (Bihar Supply Code 9.16)"
-        if check_meter_units is not None:
-            if not math.isfinite(float(check_meter_units)) or float(check_meter_units) < 0:
-                raise ValueError("Check-meter units must be non-negative and finite.")
-            assessed = float(check_meter_units)
-            basis = "Available check-meter reading"
-        else:
-            monthly_average = float(history_units) / history_months
-            assessed = max(monthly_average * float(outage_days) / 30.0,
-                           float(monthly_minimum_units) * float(outage_days) / 30.0)
-        adjustment = assessed - float(previously_billed_units)
-        return {
-            "basis": basis, "assessed_units": round(assessed, 2),
-            "previously_billed_units": float(previously_billed_units),
-            "adjustment_units": round(adjustment, 2),
-            "monthly_average": round(float(history_units) / history_months, 2)
-        }
-
-
-class LFDHEngine:
-    """Annexure 7 unauthorized-use assessment; never a defective-meter fallback."""
-    FACTORS = {"Domestic power": 0.30, "Agriculture": 0.30,
-               "Non-domestic": 0.50, "LT industrial": 0.50,
-               "High tension": 0.75, "Other listed category": 0.50}
-
-    @staticmethod
-    def assess(load_kw, factor, days, hours_per_day):
-        if any(not math.isfinite(float(v)) or float(v) < 0
-               for v in (load_kw, factor, days, hours_per_day)):
-            raise ValueError("LFDH inputs must be non-negative and finite.")
-        return round(float(load_kw) * float(factor) * float(days) *
-                     float(hours_per_day), 2)
-
-
-class DPSEngine:
-    """Estimate DPS on one unpaid bill principal under Bihar FY 2026-27 rules."""
-    @staticmethod
-    def calculate(principal, due_date, as_of_date, rate=0.015, grace_days=10):
-        if not math.isfinite(float(principal)) or float(principal) < 0:
-            raise ValueError("Outstanding bill principal must be non-negative and finite.")
-        elapsed_days = (as_of_date - due_date).days
-        if elapsed_days <= grace_days:
-            return {"months": 0, "dps": 0.0}
-        # 10-day grace applies, while any DPS due is reckoned from the bill's due date.
-        months = math.ceil(elapsed_days / 30)
-        return {"months": months, "dps": round(float(principal) * float(rate) * months, 2)}
-
-
-class DemandAssessmentEngine:
-    """Demand billing rule for tariff categories billed on recorded maximum demand."""
-    @staticmethod
-    def billing_demand(recorded_md_kw, contract_demand_kw):
-        if any(not math.isfinite(float(v)) or float(v) < 0
-               for v in (recorded_md_kw, contract_demand_kw)):
-            raise ValueError("Demand values must be non-negative and finite.")
-        floor = 0.75 * float(contract_demand_kw)
-        return {"billing_demand_kw": max(float(recorded_md_kw), floor),
-                "75pct_floor_kw": floor}
 
 class PrepaidDailyBilling:
     def run(self, consumer, units_normal, units_offpeak, units_peak, max_demand, date_val, is_meter_change=False, is_non_com=False):

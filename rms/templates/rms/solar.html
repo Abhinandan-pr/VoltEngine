@@ -1,0 +1,494 @@
+{% extends "rms/base.html" %}
+
+{% block title %}SolarNet 360 · VoltEngine RMS{% endblock %}
+{% block page_title %}SolarNet 360: Net Metering Daily Accounting &amp; Billing{% endblock %}
+{% block page_subtitle %}Layer 1 Provisional Import/Export Energy Ledger · Layer 2 BERC Monthly Regulatory Settlement{% endblock %}
+
+{% block content %}
+<!-- Consumer Selector & Registration Toggle -->
+<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+  <div class="flex flex-wrap items-center gap-3">
+    {% if consumers %}
+      <form method="get" action="{% url 'rms:solar' %}" class="flex items-center gap-2">
+        <label for="solar-consumer-select" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Solar Consumer</label>
+        <select id="solar-consumer-select" name="consumer" onchange="this.form.submit()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-900">
+          {% for c in consumers %}
+            <option value="{{ c.consumer_id }}" {% if active_consumer and c.consumer_id == active_consumer.consumer_id %}selected{% endif %}>
+              {{ c.consumer_id }} · {{ c.meter_number }} ({{ c.tariff_category }})
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+    {% else %}
+      <span class="text-sm text-slate-500">No solar consumers registered yet. Register one or click <strong>Load Demo Portfolio</strong>.</span>
+    {% endif %}
+  </div>
+  <button type="button" onclick="document.getElementById('register-solar-panel').classList.toggle('hidden')" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+    + Register Solar Consumer
+  </button>
+</div>
+
+<!-- Collapsible Registration Form (SOLAR_CONSUMER_M) -->
+<div id="register-solar-panel" class="{% if consumers %}hidden{% endif %} bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+  <h2 class="text-sm font-bold text-slate-900 mb-4">SOLAR_CONSUMER_M · Register Solar Net-Meter Consumer</h2>
+  <form method="post" action="{% url 'rms:solar_register' %}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+    {% csrf_token %}
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Consumer Account ID</label>
+      <input type="text" name="consumer_id" value="SOL-100246" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Meter Serial Number</label>
+      <input type="text" name="meter_number" value="SM-BIH-5KW-02" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Consumer Name</label>
+      <input type="text" name="name" value="Rohan Kumar" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Tariff Category</label>
+      <select name="tariff_category" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+        {% for t in tariffs %}
+          <option value="{{ t.cat_id }}">{{ t.cat_id }} · {{ t.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Billing Cycle (YYYY-MM)</label>
+      <input type="text" name="billing_cycle" value="2026-12" pattern="\d{4}-(0[1-9]|1[0-2])" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Sanctioned Load (kW)</label>
+      <input type="number" step="0.5" min="0.5" name="sanctioned_load_kw" value="5.0" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Solar Capacity (kW)</label>
+      <input type="number" step="0.5" min="0.5" name="solar_capacity_kw" value="5.0" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Commissioning Date</label>
+      <input type="date" name="solar_commissioning_date" value="2026-01-01" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Initial Import Cumulative (kWh)</label>
+      <input type="number" step="0.1" min="0" name="last_import_cumulative_kwh" value="1000.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Initial Export Cumulative (kWh)</label>
+      <input type="number" step="0.1" min="0" name="last_export_cumulative_kwh" value="500.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Opening Energy Credit (kWh)</label>
+      <input type="number" step="0.1" min="0" name="energy_credit_balance_kwh" value="0.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-600 mb-1">Register Max (0 = disabled)</label>
+      <input type="number" step="1" min="0" name="meter_register_max_kwh" value="0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+    </div>
+    <div class="sm:col-span-2 lg:col-span-4 flex justify-end">
+      <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition">
+        Save Solar Consumer
+      </button>
+    </div>
+  </form>
+</div>
+
+{% if active_consumer %}
+<!-- Consumer KPI Dashboard (Section 6) -->
+<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Grid Import</div>
+    <div class="mt-2 text-2xl font-extrabold text-slate-900">{{ mtd_import|floatformat:2 }} <span class="text-xs font-semibold text-slate-400">kWh</span></div>
+    <div class="mt-1 text-xs text-slate-500">Cycle {{ active_consumer.billing_cycle }}</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Grid Export</div>
+    <div class="mt-2 text-2xl font-extrabold text-emerald-700">{{ mtd_export|floatformat:2 }} <span class="text-xs font-semibold text-emerald-500">kWh</span></div>
+    <div class="mt-1 text-xs text-slate-500">Injected to grid</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+      {% if mtd_net <= 0 %}Provisional Net Surplus{% else %}Provisional Net Import{% endif %}
+    </div>
+    <div class="mt-2 text-2xl font-extrabold {% if mtd_net <= 0 %}text-emerald-700{% else %}text-amber-600{% endif %}">
+      {{ mtd_net_abs|floatformat:2 }} <span class="text-xs font-semibold">kWh</span>
+    </div>
+    <div class="mt-1 text-xs text-slate-500">Import minus Export</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Running Energy Credit</div>
+    <div class="mt-2 text-2xl font-extrabold text-indigo-700">{{ active_consumer.energy_credit_balance_kwh|floatformat:2 }} <span class="text-xs font-semibold">kWh</span></div>
+    <div class="mt-1 text-xs text-slate-500">Available carry balance</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Latest Reading Status</div>
+    <div class="mt-2">
+      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold
+        {% if latest_status == 'VERIFIED' or latest_status == 'ROLLOVER' %}bg-emerald-100 text-emerald-800
+        {% elif latest_status == 'MISSING' or latest_status == 'COMM_FAILURE' %}bg-amber-100 text-amber-800
+        {% elif latest_status == 'NO_READINGS' %}bg-slate-100 text-slate-700
+        {% else %}bg-rose-100 text-rose-800{% endif %}">
+        {{ latest_status }}
+      </span>
+    </div>
+    <div class="mt-2 text-xs text-slate-500">{{ active_consumer.solar_capacity_kw }} kW Solar · {{ active_consumer.sanctioned_load_kw }} kW Load</div>
+  </div>
+</div>
+
+{% if latest_alert and latest_alert.severity != 'INFO' %}
+<div class="rounded-2xl px-5 py-4 border text-sm {% if latest_alert.severity == 'ALERT' %}bg-rose-50 border-rose-200 text-rose-900{% else %}bg-amber-50 border-amber-200 text-amber-900{% endif %}">
+  <div class="font-bold">Solar Performance Diagnostic · {{ latest_alert.status }}</div>
+  <div class="mt-1 text-xs">{{ latest_alert.message }}</div>
+</div>
+{% endif %}
+
+<!-- Chart.js Visualization -->
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900">Daily Energy Performance &amp; Credit Position ({{ active_consumer.billing_cycle }})</h2>
+      <p class="text-xs text-slate-500">Provisional energy position — final billing follows BERC monthly settlement rules.</p>
+    </div>
+  </div>
+  <div class="h-72">
+    <canvas id="solarPerformanceChart"></canvas>
+  </div>
+</div>
+
+<!-- Ingestion & Reversal Forms -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+    <h2 class="text-sm font-bold text-slate-900 mb-4">Daily MDM Reading Ingestion</h2>
+    <form method="post" action="{% url 'rms:solar_daily' %}" class="space-y-4 text-sm">
+      {% csrf_token %}
+      <input type="hidden" name="consumer_id" value="{{ active_consumer.consumer_id }}" />
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Reading Date</label>
+          <input type="date" name="reading_date" value="{{ active_consumer.billing_cycle }}-05" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">MDM Source Type</label>
+          <select id="solar-source-select" name="source_type" onchange="toggleSolarSource()" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+            <option value="INTERVAL">INTERVAL (Direct Daily kWh)</option>
+            <option value="CUMULATIVE_DELTA">CUMULATIVE_DELTA (Register Snapshots)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Meter / Comm Status</label>
+          <select name="meter_status" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+            <option value="OK">OK (Valid MDM Read)</option>
+            <option value="MISSING">MISSING (Flag Only - No Zero)</option>
+            <option value="COMM_FAILURE">COMM_FAILURE (Flag Only)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="interval-inputs" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Daily Grid Import (kWh)</label>
+          <input type="number" step="0.01" min="0" name="daily_import_kwh" value="12.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Daily Grid Export (kWh)</label>
+          <input type="number" step="0.01" min="0" name="daily_export_kwh" value="18.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Max Demand (kW)</label>
+          <input type="number" step="0.1" min="0" name="max_demand_kw" value="{{ active_consumer.sanctioned_load_kw }}" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+      </div>
+
+      <div id="cumulative-inputs" class="hidden space-y-2">
+        <div class="text-xs text-slate-500">
+          Last verified registers — Import: <strong>{{ active_consumer.last_import_cumulative_kwh|default:"None" }}</strong> kWh |
+          Export: <strong>{{ active_consumer.last_export_cumulative_kwh|default:"None" }}</strong> kWh
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Today Import Cumulative (kWh)</label>
+            <input type="number" step="0.01" min="0" name="import_cumulative_kwh" value="{{ active_consumer.last_import_cumulative_kwh|default:0|add:12 }}" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Today Export Cumulative (kWh)</label>
+            <input type="number" step="0.01" min="0" name="export_cumulative_kwh" value="{{ active_consumer.last_export_cumulative_kwh|default:0|add:18 }}" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Solar Generation Meter (kWh, opt)</label>
+            <input type="number" step="0.1" min="0" name="solar_generation_kwh" value="0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition">
+        Process Daily Solar Accounting
+      </button>
+    </form>
+  </div>
+
+  <!-- Reversal & Replacement -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+    <h2 class="text-sm font-bold text-slate-900 mb-1">Reversal &amp; Replacement</h2>
+    <p class="text-xs text-slate-500 mb-4">Immutable audit correction without overwriting history.</p>
+    {% if active_dates %}
+      <form method="post" action="{% url 'rms:solar_correct' %}" class="space-y-3 text-sm">
+        {% csrf_token %}
+        <input type="hidden" name="consumer_id" value="{{ active_consumer.consumer_id }}" />
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Date to Correct</label>
+          <select name="reading_date" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+            {% for d in active_dates %}
+              <option value="{{ d }}">{{ d }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Corrected Import</label>
+            <input type="number" step="0.01" min="0" name="corrected_import_kwh" value="10.0" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Corrected Export</label>
+            <input type="number" step="0.01" min="0" name="corrected_export_kwh" value="14.0" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Audit Reason</label>
+          <input type="text" name="reason" value="MDM register audit correction" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+        <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition">
+          Post Reversal &amp; Replacement
+        </button>
+      </form>
+    {% else %}
+      <p class="text-xs text-slate-500">Post at least one verified reading to enable reversal &amp; replacement corrections.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Tabbed Accounting Tables & Layer 2 Settlement -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+  <div class="border-b border-slate-200 px-6 flex flex-wrap gap-6 text-sm font-semibold">
+    <a href="?consumer={{ active_consumer.consumer_id }}&tab=energy" class="py-3.5 border-b-2 {% if subtab == 'energy' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      SOLAR_DAILY_ENERGY_T
+    </a>
+    <a href="?consumer={{ active_consumer.consumer_id }}&tab=ledger" class="py-3.5 border-b-2 {% if subtab == 'ledger' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      SOLAR_ENERGY_LEDGER_T
+    </a>
+    <a href="?consumer={{ active_consumer.consumer_id }}&tab=bills" class="py-3.5 border-b-2 {% if subtab == 'bills' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      SOLAR_DAILY_BILL_T (Provisional)
+    </a>
+    <a href="?consumer={{ active_consumer.consumer_id }}&tab=settlement" class="py-3.5 border-b-2 {% if subtab == 'settlement' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      Layer 2: Monthly Regulatory Settlement
+    </a>
+  </div>
+
+  <div class="p-6">
+    {% if subtab == 'energy' %}
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-xs">
+          <thead class="bg-slate-50 uppercase text-slate-500">
+            <tr>
+              <th class="px-3 py-2 text-left">Record ID</th>
+              <th class="px-3 py-2 text-left">Date</th>
+              <th class="px-3 py-2 text-right">Import (kWh)</th>
+              <th class="px-3 py-2 text-right">Export (kWh)</th>
+              <th class="px-3 py-2 text-right">Net (kWh)</th>
+              <th class="px-3 py-2 text-left">Status</th>
+              <th class="px-3 py-2 text-left">Source</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for r in energy_records %}
+              <tr>
+                <td class="px-3 py-2 font-mono">{{ r.record_id }}</td>
+                <td class="px-3 py-2 font-semibold">{{ r.reading_date }}</td>
+                <td class="px-3 py-2 text-right">{{ r.import_kwh|default:"—" }}</td>
+                <td class="px-3 py-2 text-right text-emerald-700 font-semibold">{{ r.export_kwh|default:"—" }}</td>
+                <td class="px-3 py-2 text-right font-bold">{{ r.net_energy_kwh|default:"—" }}</td>
+                <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">{{ r.reading_status }}</span></td>
+                <td class="px-3 py-2 text-slate-500">{{ r.source_type }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="7" class="px-3 py-4 text-center text-slate-500">No daily energy records yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% elif subtab == 'ledger' %}
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-xs">
+          <thead class="bg-slate-50 uppercase text-slate-500">
+            <tr>
+              <th class="px-3 py-2 text-left">Txn ID</th>
+              <th class="px-3 py-2 text-left">Date</th>
+              <th class="px-3 py-2 text-right">Opening Credit</th>
+              <th class="px-3 py-2 text-right">Credit Adj</th>
+              <th class="px-3 py-2 text-right">Billable Import</th>
+              <th class="px-3 py-2 text-right">Closing Credit</th>
+              <th class="px-3 py-2 text-left">Txn Status</th>
+              <th class="px-3 py-2 text-left">Source Reading</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for e in ledger_entries %}
+              <tr>
+                <td class="px-3 py-2 font-mono">{{ e.transaction_id }}</td>
+                <td class="px-3 py-2">{{ e.transaction_date }}</td>
+                <td class="px-3 py-2 text-right">{{ e.opening_credit|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right font-bold {% if e.credit_adjustment >= 0 %}text-emerald-700{% else %}text-amber-700{% endif %}">{{ e.credit_adjustment|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right">{{ e.billable_import_kwh|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right font-bold text-indigo-700">{{ e.closing_credit|floatformat:2 }}</td>
+                <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100">{{ e.transaction_status }}</span></td>
+                <td class="px-3 py-2 font-mono text-slate-500">{{ e.source_reading_id }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="8" class="px-3 py-4 text-center text-slate-500">No ledger entries yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% elif subtab == 'bills' %}
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200 text-xs">
+          <thead class="bg-slate-50 uppercase text-slate-500">
+            <tr>
+              <th class="px-3 py-2 text-left">Date</th>
+              <th class="px-3 py-2 text-right">Daily Net (kWh)</th>
+              <th class="px-3 py-2 text-right">Billable Import</th>
+              <th class="px-3 py-2 text-right">Energy Charge</th>
+              <th class="px-3 py-2 text-right">Fixed Memo</th>
+              <th class="px-3 py-2 text-right">Duty Memo</th>
+              <th class="px-3 py-2 text-right">Total Est. (Rs.)</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for b in daily_bills %}
+              <tr>
+                <td class="px-3 py-2 font-semibold">{{ b.reading_date }}</td>
+                <td class="px-3 py-2 text-right">{{ b.daily_net_kwh|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right font-semibold">{{ b.billable_import_kwh|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right">Rs. {{ b.provisional_payable_energy_only|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right text-slate-500">Rs. {{ b.provisional_fixed_charge_memo|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right text-slate-500">Rs. {{ b.provisional_duty_memo|floatformat:2 }}</td>
+                <td class="px-3 py-2 text-right font-bold text-slate-900">Rs. {{ b.provisional_total_estimated|floatformat:2 }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="7" class="px-3 py-4 text-center text-slate-500">No provisional daily bills yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% elif subtab == 'settlement' %}
+      <div class="space-y-6">
+        <form method="post" action="{% url 'rms:solar_settle' %}" class="flex flex-wrap items-end gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-sm">
+          {% csrf_token %}
+          <input type="hidden" name="consumer_id" value="{{ active_consumer.consumer_id }}" />
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Active Billing Period</label>
+            <div class="px-3 py-2 rounded-xl bg-white border border-slate-200 font-bold text-indigo-700">{{ active_consumer.billing_cycle }}</div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Recorded Monthly Max Demand (kW)</label>
+            <input type="number" step="0.1" min="0" name="recorded_max_demand_kw" value="{{ active_consumer.sanctioned_load_kw }}" class="rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <label class="flex items-center gap-2 text-xs font-medium text-slate-700 pb-2">
+            <input type="checkbox" name="is_demand_tariff" class="rounded border-slate-300" />
+            Apply 75% Contract Demand Floor
+          </label>
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition">
+            Execute Monthly Settlement
+          </button>
+        </form>
+
+        {% if settlements %}
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {% for s in settlements %}
+              <div class="rounded-xl border border-slate-200 p-5 space-y-3 bg-slate-50/50">
+                <div class="flex items-center justify-between">
+                  <div class="text-sm font-bold text-slate-900">Billing Period: {{ s.billing_period }}</div>
+                  <a href="{% url 'rms:solar_pdf' active_consumer.consumer_id s.billing_period %}" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold">
+                    Download PDF
+                  </a>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                  <div class="bg-white p-2.5 rounded-lg border border-slate-200">Import: <strong>{{ s.payload.total_import_kwh }} kWh</strong></div>
+                  <div class="bg-white p-2.5 rounded-lg border border-slate-200">Export: <strong>{{ s.payload.total_export_kwh }} kWh</strong></div>
+                  <div class="bg-white p-2.5 rounded-lg border border-slate-200">Net Billed: <strong>{{ s.payload.net_billed_units_kwh }} kWh</strong></div>
+                  <div class="bg-white p-2.5 rounded-lg border border-slate-200">Carry-Fwd Credit: <strong class="text-emerald-700">{{ s.payload.closing_carry_forward_credit_kwh }} kWh</strong></div>
+                  <div class="bg-white p-2.5 rounded-lg border border-slate-200">Regulatory Bill: <strong class="text-indigo-700">Rs. {{ s.payload.total_regulatory_bill|floatformat:2 }}</strong></div>
+                  <div class="bg-white p-2.5 rounded-lg border border-slate-200">Variance vs Daily: <strong>Rs. {{ s.payload.reconciliation_variance|floatformat:2 }}</strong></div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-sm text-slate-500">No monthly settlements posted yet for this solar consumer.</p>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleSolarSource() {
+  const src = document.getElementById('solar-source-select')?.value;
+  const intEl = document.getElementById('interval-inputs');
+  const cumEl = document.getElementById('cumulative-inputs');
+  if (!intEl || !cumEl) return;
+  if (src === 'CUMULATIVE_DELTA') {
+    intEl.classList.add('hidden');
+    cumEl.classList.remove('hidden');
+  } else {
+    cumEl.classList.add('hidden');
+    intEl.classList.remove('hidden');
+  }
+}
+
+{% if active_consumer %}
+(function () {
+  const canvas = document.getElementById('solarPerformanceChart');
+  if (!canvas) return;
+  const data = {{ chart_payload|safe }};
+  new Chart(canvas, {
+    type: 'bar',
+    data: {
+      labels: data.labels.length ? data.labels : ['No readings'],
+      datasets: [
+        {
+          label: 'Grid Import (kWh)',
+          data: data.imports,
+          backgroundColor: 'rgba(245, 158, 11, 0.85)',
+          borderRadius: 6
+        },
+        {
+          label: 'Grid Export (kWh)',
+          data: data.exports,
+          backgroundColor: 'rgba(16, 185, 129, 0.85)',
+          borderRadius: 6
+        },
+        {
+          label: 'Running Credit (kWh)',
+          data: data.credits,
+          type: 'line',
+          borderColor: 'rgba(79, 70, 229, 1)',
+          backgroundColor: 'rgba(79, 70, 229, 0.15)',
+          borderWidth: 2.5,
+          tension: 0.3,
+          yAxisID: 'y'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: { y: { beginAtZero: true } }
+    }
+  });
+})();
+{% endif %}
+</script>
+{% endblock %}

@@ -1,0 +1,133 @@
+{% extends "rms/base.html" %}
+
+{% block title %}Overview · VoltEngine RMS{% endblock %}
+{% block page_title %}Executive Overview{% endblock %}
+{% block page_subtitle %}Unified Smart Prepaid Billing, SolarNet 360 Daily Accounting &amp; Bihar Regulatory Assessments{% endblock %}
+
+{% block content %}
+<!-- Top Metrics -->
+<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">SolarNet 360 Consumers</div>
+    <div class="mt-2 text-3xl font-extrabold text-slate-900">{{ solar_count }}</div>
+    <div class="mt-1 text-xs text-emerald-600 font-medium">Total Credit Bank: {{ total_solar_credit }} kWh</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Prepaid Consumers</div>
+    <div class="mt-2 text-3xl font-extrabold text-slate-900">{{ prepaid_count }}</div>
+    <div class="mt-1 text-xs text-indigo-600 font-medium">Aggregate Wallet: Rs. {{ total_prepaid_wallet|floatformat:2 }}</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Tariff Masters</div>
+    <div class="mt-2 text-3xl font-extrabold text-slate-900">{{ tariff_count }}</div>
+    <div class="mt-1 text-xs text-slate-500">DS-II Rural &amp; NDS-I Urban</div>
+  </div>
+  <div class="bg-gradient-to-br from-indigo-600 to-slate-900 rounded-2xl p-5 text-white shadow-sm flex flex-col justify-between">
+    <div>
+      <div class="text-xs font-semibold uppercase tracking-wider text-indigo-200">Quick Product Demo</div>
+      <div class="mt-1 text-sm text-slate-100">Populate sample Bihar solar &amp; prepaid consumers in one click.</div>
+    </div>
+    <form method="post" action="{% url 'rms:seed_demo' %}" class="mt-3">
+      {% csrf_token %}
+      <button type="submit" class="w-full py-2 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs transition">
+        Load Demo Portfolio
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Architecture & Module Cards -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+    <div>
+      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">BERC 2018 Two-Layer Engine</span>
+      <h2 class="mt-3 text-lg font-bold text-slate-900">SolarNet 360</h2>
+      <p class="mt-2 text-sm text-slate-600 leading-relaxed">
+        Daily smart-meter import/export accounting, cumulative register delta &amp; rollover validation, immutable credit ledger with reversal/replacement, underperformance diagnostics, and monthly regulatory settlement.
+      </p>
+    </div>
+    <a href="{% url 'rms:solar' %}" class="mt-5 inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
+      Open SolarNet 360 &rarr;
+    </a>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+    <div>
+      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">ToD DCC &amp; True-Up</span>
+      <h2 class="mt-3 text-lg font-bold text-slate-900">Prepaid Billing Simulator</h2>
+      <p class="mt-2 text-sm text-slate-600 leading-relaxed">
+        Normal-to-Smart conversion with Bihar FY 2026-27 DPS, Time-of-Day daily deductions, D&amp;R auto-disconnection/reconnection, arrear installment recovery, and monthly telescopic shadow-bill PDF invoices.
+      </p>
+    </div>
+    <a href="{% url 'rms:prepaid' %}" class="mt-5 inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+      Open Prepaid Billing &rarr;
+    </a>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
+    <div>
+      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Supply Code &amp; Annexure 7</span>
+      <h2 class="mt-3 text-lg font-bold text-slate-900">Bihar Regulatory Suite</h2>
+      <p class="mt-2 text-sm text-slate-600 leading-relaxed">
+        Clause 9.16 defective meter energy assessment, 75% contract-demand billing floor for defective MDI, LFDH unauthorized-use calculator, and master load/category amendments.
+      </p>
+    </div>
+    <a href="{% url 'rms:assessments' %}" class="mt-5 inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-semibold transition">
+      Open Assessments &rarr;
+    </a>
+  </div>
+</div>
+
+<!-- Active Accounts Preview -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-sm font-bold text-slate-900">Recent SolarNet 360 Accounts</h3>
+      <a href="{% url 'rms:solar' %}" class="text-xs font-semibold text-indigo-600 hover:underline">View all</a>
+    </div>
+    {% if recent_solar %}
+      <div class="divide-y divide-slate-100">
+        {% for c in recent_solar %}
+          <a href="{% url 'rms:solar' %}?consumer={{ c.consumer_id }}" class="py-3 flex items-center justify-between hover:bg-slate-50 px-2 rounded-lg transition">
+            <div>
+              <div class="text-sm font-semibold text-slate-900">{{ c.consumer_id }} <span class="text-xs font-normal text-slate-500">· {{ c.meter_number }}</span></div>
+              <div class="text-xs text-slate-500">{{ c.tariff_category }} · {{ c.solar_capacity_kw }} kW Solar · Cycle {{ c.billing_cycle }}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-sm font-bold text-emerald-700">{{ c.energy_credit_balance_kwh|floatformat:2 }} kWh</div>
+              <div class="text-[11px] text-slate-400">Credit Balance</div>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-sm text-slate-500">No solar consumers registered yet. Click <strong>Load Demo Portfolio</strong> or open SolarNet 360.</p>
+    {% endif %}
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-sm font-bold text-slate-900">Recent Prepaid Accounts</h3>
+      <a href="{% url 'rms:prepaid' %}" class="text-xs font-semibold text-indigo-600 hover:underline">View all</a>
+    </div>
+    {% if recent_prepaid %}
+      <div class="divide-y divide-slate-100">
+        {% for c in recent_prepaid %}
+          <a href="{% url 'rms:prepaid' %}?consumer={{ c.consumer_id }}" class="py-3 flex items-center justify-between hover:bg-slate-50 px-2 rounded-lg transition">
+            <div>
+              <div class="text-sm font-semibold text-slate-900">{{ c.consumer_id }} <span class="text-xs font-normal text-slate-500">· {{ c.name }}</span></div>
+              <div class="text-xs text-slate-500">{{ c.category_id }} · {{ c.load_kw }} kW · Month {{ c.current_billing_month }}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-sm font-bold {% if c.wallet_balance >= 0 %}text-slate-900{% else %}text-rose-600{% endif %}">Rs. {{ c.wallet_balance|floatformat:2 }}</div>
+              <div class="text-[11px] font-semibold {% if c.status == 'ACTIVE' %}text-emerald-600{% else %}text-rose-600{% endif %}">{{ c.status }}</div>
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="text-sm text-slate-500">No prepaid accounts yet. Click <strong>Load Demo Portfolio</strong> or convert a legacy account.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
