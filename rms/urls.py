@@ -21,7 +21,7 @@ urlpatterns = [
     path("mco/net-meter/", views.mco_net_meter, name="mco_net_meter"),
     path("mco/replace/", views.mco_replace, name="mco_replace"),
 
-    # Neon PostgreSQL Bihar Grid Directory
+    # Utility Grid Directory
     path("grid/", views.grid_directory, name="grid"),
     path("grid/onboard-solar/", views.grid_onboard_solar, name="grid_onboard_solar"),
     path("grid/onboard-prepaid/", views.grid_onboard_prepaid, name="grid_onboard_prepaid"),
@@ -44,6 +44,7 @@ urlpatterns = [
     path("prepaid/migrate/", views.prepaid_migrate, name="prepaid_migrate"),
     path("prepaid/dcc/", views.prepaid_dcc_submit, name="prepaid_dcc"),
     path("prepaid/recharge/", views.prepaid_recharge, name="prepaid_recharge"),
+    path("prepaid/finance-txn/", views.prepaid_finance_txn, name="prepaid_finance_txn"),
     path("prepaid/arrear/", views.prepaid_arrear, name="prepaid_arrear"),
     path("prepaid/settle/", views.prepaid_settle, name="prepaid_settle"),
     path(
@@ -57,7 +58,7 @@ urlpatterns = [
         name="prepaid_settlement_pdf",
     ),
 
-    # Bihar Regulatory & Services
+    # Regulatory Assessments & Services
     path("assessments/", views.assessments_view, name="assessments"),
     path("assessments/amend/", views.amend_master_data, name="amend_master_data"),
     path("assessments/defective-meter/", views.calc_defective_meter, name="calc_defective_meter"),
@@ -66,6 +67,7 @@ urlpatterns = [
 
     # Masters & API Guide
     path("tariffs/", views.tariffs_view, name="tariffs"),
+    path("tariffs/generate/", views.tariff_generate_random, name="tariff_generate"),
     path("api-guide/", views.api_guide_view, name="api_guide"),
     path("api-guide/pdf/", views.api_guide_pdf, name="api_guide_pdf"),
 ]

@@ -13,7 +13,7 @@ class SolarConsumer:
     consumer_id: str
     meter_number: str
     solar_connection_flag: bool = True
-    tariff_category: str = "DS-II"
+    tariff_category: str = "RES-101"
     solar_commissioning_date: str = "2026-01-01"
     billing_cycle: str = "2026-12"
     sanctioned_load_kw: float = 5.0

@@ -37,9 +37,9 @@ SAMPLE_TARIFF = {
 def _make_consumer(**overrides) -> SolarConsumer:
     params = dict(
         consumer_id="SOL-100245",
-        meter_number="SM-BIH-5KW-01",
+        meter_number="SM-NET-5KW-01",
         solar_connection_flag=True,
-        tariff_category="DS-II",
+        tariff_category="RES-101",
         solar_commissioning_date="2026-01-01",
         billing_cycle="2026-12",
         sanctioned_load_kw=5.0,
@@ -314,7 +314,7 @@ def test_http_api_solar_endpoints(monkeypatch):
             "consumer_id": "SOL-API-1",
             "meter_number": "SM-999",
             "solar_connection_flag": True,
-            "tariff_category": "DS-II",
+            "tariff_category": "RES-101",
             "billing_cycle": "2026-12",
             "sanctioned_load_kw": 5.0,
             "solar_capacity_kw": 5.0,

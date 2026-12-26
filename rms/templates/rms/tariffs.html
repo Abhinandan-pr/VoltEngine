@@ -1,10 +1,25 @@
 {% extends "rms/base.html" %}
 
 {% block title %}Tariff Masters · VoltEngine RMS{% endblock %}
-{% block page_title %}Tariff Masters{% endblock %}
-{% block page_subtitle %}Configured BERC Retail Tariff Categories, Slabs, ToD Adjustments &amp; Subsidies{% endblock %}
+{% block page_title %}Tariff Masters (Synthetic Data){% endblock %}
+{% block page_subtitle %}Configured Sample Tariff Categories, Slabs, EC/ED/FC Subsidies &amp; ToD Adjustments{% endblock %}
 
 {% block content %}
+<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+  <div>
+    <h2 class="text-sm font-bold text-slate-900">Generate Synthetic Tariff Category</h2>
+    <p class="text-xs text-slate-500">Create an additional randomized tariff master for testing slabs, EC/ED/FC subsidies, and ToD rates.</p>
+  </div>
+  <form method="post" action="{% url 'rms:tariff_generate' %}" class="flex flex-wrap items-center gap-2 text-xs">
+    {% csrf_token %}
+    <input type="text" name="cat_id" placeholder="Code (optional, e.g. TRF-701)" class="rounded-xl border border-slate-300 px-3 py-2" />
+    <input type="text" name="name" placeholder="Name (optional)" class="rounded-xl border border-slate-300 px-3 py-2" />
+    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+      + Generate Random Tariff
+    </button>
+  </form>
+</div>
+
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
   {% for t in tariffs %}
     <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
@@ -19,21 +34,25 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div class="text-slate-500">EC Subsidy</div>
+          <div class="font-bold text-emerald-700 mt-0.5">Rs. {{ t.subsidy_rate|floatformat:2 }}/kWh</div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div class="text-slate-500">ED Rate / Sub</div>
+          <div class="font-bold text-slate-900 mt-0.5">{{ t.duty_rate }} / {{ t.ed_subsidy_rate|default:0 }}</div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div class="text-slate-500">FC Subsidy Rate</div>
+          <div class="font-bold text-emerald-700 mt-0.5">{{ t.fc_subsidy_rate|default:0 }}</div>
+        </div>
         <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
           <div class="text-slate-500">Demand Rate</div>
           <div class="font-bold text-slate-900 mt-0.5">Rs. {{ t.demand_rate|floatformat:2 }}</div>
         </div>
-        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
-          <div class="text-slate-500">Subsidy</div>
-          <div class="font-bold text-emerald-700 mt-0.5">Rs. {{ t.subsidy_rate|floatformat:2 }}/kWh</div>
-        </div>
-        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
-          <div class="text-slate-500">Duty Rate</div>
-          <div class="font-bold text-slate-900 mt-0.5">{{ t.duty_rate }}</div>
-        </div>
-        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
-          <div class="text-slate-500">ToD Peak / Off-Pk</div>
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100 sm:col-span-2">
+          <div class="text-slate-500">ToD Peak Surcharge / Off-Peak Rebate</div>
           <div class="font-bold text-slate-900 mt-0.5">+{{ t.tod_peak_surcharge }} / -{{ t.tod_offpeak_rebate }}</div>
         </div>
       </div>

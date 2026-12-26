@@ -109,7 +109,7 @@ def test_session_mode_zero_db_writes(django_client):
     # Grid directory gracefully reports disconnected when Neon tables are absent
     grid_resp = django_client.get("/grid/")
     assert grid_resp.status_code == 200
-    assert b"Bihar Grid Hierarchy" in grid_resp.content
+    assert b"Grid Hierarchy" in grid_resp.content
 
     # Confirm DB still has zero writes
     assert SolarConsumerRecord.objects.count() == 0
@@ -125,7 +125,7 @@ def test_solar_full_django_workflow_and_pdf(django_client):
             "consumer_id": "SOL-WEB-01",
             "meter_number": "SM-WEB-01",
             "name": "Ravi Shankar",
-            "tariff_category": "DS-II",
+            "tariff_category": "RES-101",
             "billing_cycle": "2026-12",
             "sanctioned_load_kw": "5.0",
             "solar_capacity_kw": "5.0",
@@ -219,8 +219,8 @@ def test_prepaid_workflow_assessments_tariffs_and_api_guide(django_client):
         {
             "old_acc": "WEB-101",
             "name": "Meera Devi",
-            "address": "Gaya, Bihar",
-            "category_id": "DS-II",
+            "address": "Sector 8, Zone West",
+            "category_id": "RES-101",
             "old_arrear": "0",
             "security_dep": "1000",
             "load_kw": "2.0",
@@ -259,7 +259,7 @@ def test_prepaid_workflow_assessments_tariffs_and_api_guide(django_client):
     assert inv_pdf.status_code == 200
     assert inv_pdf.content.startswith(b"%PDF")
 
-    # HTMX DPS preview & Bihar assessments
+    # HTMX DPS preview & regulatory assessments
     dps_resp = django_client.post(
         "/prepaid/dps-preview/",
         {
@@ -360,7 +360,7 @@ def test_rms_consumer_master_reading_entry_and_mco_session_and_db(django_client)
             {
                 "consumer_id": f"POST-{mode}-1",
                 "name": "Postpaid Non-ST",
-                "tariff_category": "DS-II",
+                "tariff_category": "RES-101",
                 "billing_mode": "POSTPAID",
                 "consumer_type": "NON_ST",
                 "meter_number": "MTR-100",
@@ -379,7 +379,7 @@ def test_rms_consumer_master_reading_entry_and_mco_session_and_db(django_client)
             {
                 "consumer_id": f"ST-{mode}-1",
                 "name": "ST Industrial",
-                "tariff_category": "LTIS-I",
+                "tariff_category": "IND-401",
                 "billing_mode": "POSTPAID",
                 "consumer_type": "ST",
                 "meter_number": "MTR-ST-1",
@@ -511,3 +511,54 @@ def test_solar_consumer_available_on_every_screen_out_of_the_box(django_client):
     mco_p2p = django_client.get("/mco/?tab=p2p")
     assert mco_p2p.status_code == 200
     assert b"C-POST-101" in mco_p2p.content
+
+
+def test_full_dcc_columns_subsidies_finance_and_random_tariff(django_client):
+    # Test Recharge Cancellation, Cr/Dr Adj, Virtual VC, EC/ED/FC Subsidies & Random Tariff
+    django_client.post("/mode/toggle/", {"mode": "session", "next": "/tariffs/"})
+
+    # Generate synthetic random tariff
+    trf = django_client.post("/tariffs/generate/", {"cat_id": "TRF-888", "name": "Synthetic Test"}, follow=True)
+    assert trf.status_code == 200
+    assert b"TRF-888" in trf.content
+
+    # Seed & run reading on PRE-KNO-001 (RES-101 has EC, ED, and FC subsidies)
+    django_client.get("/")
+    dcc_read = django_client.post(
+        "/readings/submit/",
+        {
+            "consumer_id": "PRE-KNO-001",
+            "reading_date": "2026-12-05",
+            "reading_available": "yes",
+            "meter_status": "OK",
+            "entry_mode": "CUMULATIVE",
+            "current_reading": "470.0",
+            "max_demand_kw": "2.0",
+        },
+        follow=True,
+    )
+    assert dcc_read.status_code == 200
+    assert b"EC Calculation" in dcc_read.content
+    assert b"Rech. Cancel" in dcc_read.content
+    assert b"Virtual VC" in dcc_read.content
+    assert b"Curr. Assessment" in dcc_read.content
+
+    # Post Recharge Cancellation, Cr/Dr Adjustment, and Virtual VC
+    for ev, amt, note in (
+        ("RECHARGE_CANCEL", "50.0", "Cheque bounce cancel"),
+        ("CR_DR_ADJ", "25.0", "Billing credit adj"),
+        ("VIRTUAL_VC", "-10.0", "Virtual VC debit"),
+    ):
+        resp = django_client.post(
+            "/prepaid/finance-txn/",
+            {
+                "consumer_id": "PRE-KNO-001",
+                "event_type": ev,
+                "txn_date": "2026-12-06",
+                "amount": amt,
+                "remarks": note,
+            },
+            follow=True,
+        )
+        assert resp.status_code == 200
+        assert note.encode() in resp.content

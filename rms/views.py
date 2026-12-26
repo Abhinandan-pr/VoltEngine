@@ -123,8 +123,8 @@ def consumer_register(request: HttpRequest) -> HttpResponse:
             request,
             consumer_id=cid,
             name=request.POST.get("name", cid),
-            address=request.POST.get("address", "Patna, Bihar"),
-            tariff_category=request.POST.get("tariff_category", "DS-II"),
+            address=request.POST.get("address", "Sector 4, Zone North"),
+            tariff_category=request.POST.get("tariff_category", "RES-101"),
             billing_mode=request.POST.get("billing_mode", "POSTPAID"),
             consumer_type=request.POST.get("consumer_type", "NON_ST"),
             has_solar_net_meter=request.POST.get("has_solar_net_meter") == "on",
@@ -381,7 +381,7 @@ def mco_replace(request: HttpRequest) -> HttpResponse:
 
 
 # =====================================================================
-# NEON GRID DIRECTORY (READ-ONLY BIHAR HIERARCHY & 99K CONSUMERS)
+# GRID DIRECTORY (READ-ONLY NETWORK HIERARCHY & 99K CONSUMERS)
 # =====================================================================
 
 
@@ -536,7 +536,7 @@ def solar_register(request: HttpRequest) -> HttpResponse:
             name=request.POST.get("name", "").strip(),
             address=request.POST.get("address", "").strip(),
             solar_connection_flag=True,
-            tariff_category=request.POST.get("tariff_category", "DS-II"),
+            tariff_category=request.POST.get("tariff_category", "RES-101"),
             solar_commissioning_date=request.POST.get("solar_commissioning_date", "2026-01-01"),
             billing_cycle=request.POST.get("billing_cycle", "2026-12").strip(),
             sanctioned_load_kw=_safe_float(request.POST.get("sanctioned_load_kw"), 5.0),
@@ -716,8 +716,8 @@ def prepaid_migrate(request: HttpRequest) -> HttpResponse:
             request,
             old_acc=request.POST.get("old_acc", "").strip(),
             name=request.POST.get("name", "Consumer"),
-            address=request.POST.get("address", "Patna, Bihar"),
-            category_id=request.POST.get("category_id", "DS-II"),
+            address=request.POST.get("address", "Sector 4, Zone North"),
+            category_id=request.POST.get("category_id", "RES-101"),
             old_arrear=_safe_float(request.POST.get("old_arrear"), 0.0),
             security_dep=_safe_float(request.POST.get("security_dep"), 0.0),
             load_kw=_safe_float(request.POST.get("load_kw"), 2.0),
@@ -769,6 +769,30 @@ def prepaid_recharge(request: HttpRequest) -> HttpResponse:
     except (ValueError, TypeError) as exc:
         messages.error(request, str(exc))
     return redirect(f"{reverse('rms:prepaid')}?consumer={cid}&section=finance")
+
+
+@require_POST
+def prepaid_finance_txn(request: HttpRequest) -> HttpResponse:
+    cid = request.POST.get("consumer_id", "").strip()
+    event_type = request.POST.get("event_type", "CR_DR_ADJ").strip()
+    txn_date = request.POST.get("txn_date", date.today().isoformat()).strip()
+    remarks = request.POST.get("remarks", "").strip()
+    try:
+        row = storage.apply_prepaid_finance(
+            request,
+            cid,
+            event_type=event_type,
+            amount=_safe_float(request.POST.get("amount"), 0.0),
+            txn_date=txn_date,
+            remarks=remarks,
+        )
+        messages.success(
+            request,
+            f"Recorded {event_type} ({row['remarks']}) in DCC & Ledger. Wallet: Rs. {row['wallet_after']:.2f}",
+        )
+    except (ValueError, TypeError) as exc:
+        messages.error(request, str(exc))
+    return redirect(f"{reverse('rms:prepaid')}?consumer={cid}&section=ledger")
 
 
 @require_POST
@@ -827,7 +851,7 @@ def prepaid_settlement_pdf(request: HttpRequest, consumer_id: str, month: str) -
 
 
 # =====================================================================
-# BIHAR ASSESSMENTS & SERVICES
+# REGULATORY ASSESSMENTS & SERVICES
 # =====================================================================
 
 
@@ -855,7 +879,7 @@ def amend_master_data(request: HttpRequest) -> HttpResponse:
             request,
             cid,
             _safe_float(request.POST.get("new_load_kw"), 0.0),
-            request.POST.get("new_category_id", "DS-II"),
+            request.POST.get("new_category_id", "RES-101"),
         )
         if changed:
             messages.success(request, f"Updated master data for {cid}.")
@@ -956,6 +980,15 @@ def tariffs_view(request: HttpRequest) -> HttpResponse:
         "rms/tariffs.html",
         {"nav": "tariffs", "tariffs": tariffs_data},
     )
+
+
+@require_POST
+def tariff_generate_random(request: HttpRequest) -> HttpResponse:
+    cat_id = request.POST.get("cat_id", "").strip() or None
+    name = request.POST.get("name", "").strip() or None
+    t = storage.create_random_tariff(request, cat_id=cat_id, name=name)
+    messages.success(request, f"Generated synthetic tariff category {t['cat_id']} ({t['name']}).")
+    return redirect("rms:tariffs")
 
 
 @require_GET

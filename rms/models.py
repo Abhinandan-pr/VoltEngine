@@ -8,11 +8,13 @@ from django.db import models
 class TariffCategory(models.Model):
     cat_id = models.CharField(max_length=32, unique=True)
     name = models.CharField(max_length=120)
-    fixed_charge = models.FloatField(default=120.0)
-    demand_rate = models.FloatField(default=250.0)
+    fixed_charge = models.FloatField(default=140.0)
+    fc_subsidy_rate = models.FloatField(default=0.0)
+    demand_rate = models.FloatField(default=220.0)
     subsidy_rate = models.FloatField(default=0.0)
-    duty_rate = models.FloatField(default=0.05)
-    tod_peak_surcharge = models.FloatField(default=0.10)
+    duty_rate = models.FloatField(default=0.06)
+    ed_subsidy_rate = models.FloatField(default=0.0)
+    tod_peak_surcharge = models.FloatField(default=0.15)
     tod_offpeak_rebate = models.FloatField(default=0.20)
     slabs = models.JSONField(default=list)
 
@@ -25,9 +27,11 @@ class TariffCategory(models.Model):
             "cat_id": self.cat_id,
             "name": self.name,
             "fixed_charge": self.fixed_charge,
+            "fc_subsidy_rate": self.fc_subsidy_rate,
             "demand_rate": self.demand_rate,
             "subsidy_rate": self.subsidy_rate,
             "duty_rate": self.duty_rate,
+            "ed_subsidy_rate": self.ed_subsidy_rate,
             "tod_peak_surcharge": self.tod_peak_surcharge,
             "tod_offpeak_rebate": self.tod_offpeak_rebate,
             "slabs": self.slabs,
@@ -40,8 +44,8 @@ class TariffCategory(models.Model):
 class PrepaidConsumerRecord(models.Model):
     consumer_id = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=120, default="Consumer")
-    address = models.CharField(max_length=255, default="Patna, Bihar")
-    category_id = models.CharField(max_length=32, default="DS-II")
+    address = models.CharField(max_length=255, default="Sector 4, Zone North")
+    category_id = models.CharField(max_length=32, default="RES-101")
     wallet_balance = models.FloatField(default=0.0)
     arrear_balance = models.FloatField(default=0.0)
     load_kw = models.FloatField(default=2.0)
@@ -74,17 +78,31 @@ class PrepaidReadingLog(models.Model):
         PrepaidConsumerRecord, on_delete=models.CASCADE, related_name="readings"
     )
     reading_date = models.CharField(max_length=10)
+    previous_reading = models.FloatField(default=0.0)
+    current_reading = models.FloatField(default=0.0)
+    reading_status = models.CharField(max_length=24, default="OK")
     units_normal = models.FloatField(default=0.0)
     units_offpeak = models.FloatField(default=0.0)
     units_peak = models.FloatField(default=0.0)
     total_units = models.FloatField(default=0.0)
+    ec_calculation = models.CharField(max_length=255, default="")
     base_ec = models.FloatField(default=0.0)
+    ec_subsidy = models.FloatField(default=0.0)
     tod_adj = models.FloatField(default=0.0)
     net_ec = models.FloatField(default=0.0)
-    fc = models.FloatField(default=0.0)
+    gross_ed = models.FloatField(default=0.0)
+    ed_subsidy = models.FloatField(default=0.0)
     duty = models.FloatField(default=0.0)
+    gross_fc = models.FloatField(default=0.0)
+    fc_subsidy = models.FloatField(default=0.0)
+    fc = models.FloatField(default=0.0)
     excess_md = models.FloatField(default=0.0)
     inst = models.FloatField(default=0.0)
+    recharge_amount = models.FloatField(default=0.0)
+    recharge_cancellation = models.FloatField(default=0.0)
+    credit_debit_adj = models.FloatField(default=0.0)
+    virtual_vc_adj = models.FloatField(default=0.0)
+    current_assessment = models.FloatField(default=0.0)
     total_deducted = models.FloatField(default=0.0)
     wallet_after = models.FloatField(default=0.0)
     remarks = models.CharField(max_length=255, default="-")
@@ -97,17 +115,31 @@ class PrepaidReadingLog(models.Model):
         return {
             "Date": self.reading_date,
             "Consumer ID": self.consumer.consumer_id,
+            "Prev Reading": self.previous_reading,
+            "Curr Reading": self.current_reading,
+            "Reading Status": self.reading_status,
             "Norm (U)": self.units_normal,
             "Off-Pk (U)": self.units_offpeak,
             "Peak (U)": self.units_peak,
             "Total Units": self.total_units,
+            "EC Calculation": self.ec_calculation,
             "Base EC": self.base_ec,
+            "EC Subsidy": self.ec_subsidy,
             "ToD Adj": self.tod_adj,
             "Net EC": self.net_ec,
-            "FC": self.fc,
+            "Gross ED": self.gross_ed,
+            "ED Subsidy": self.ed_subsidy,
             "Duty": self.duty,
+            "Gross FC": self.gross_fc,
+            "FC Subsidy": self.fc_subsidy,
+            "FC": self.fc,
             "Excess MD": self.excess_md,
             "Inst": self.inst,
+            "Recharge": self.recharge_amount,
+            "Recharge Cancel": self.recharge_cancellation,
+            "Cr/Dr Adj": self.credit_debit_adj,
+            "Virtual VC": self.virtual_vc_adj,
+            "Current Assessment": self.current_assessment,
             "Total Deducted": self.total_deducted,
             "Wallet": self.wallet_after,
             "Remarks": self.remarks,
@@ -148,7 +180,7 @@ class SolarConsumerRecord(models.Model):
     consumer_id = models.CharField(max_length=64, unique=True)
     meter_number = models.CharField(max_length=64)
     solar_connection_flag = models.BooleanField(default=True)
-    tariff_category = models.CharField(max_length=32, default="DS-II")
+    tariff_category = models.CharField(max_length=32, default="RES-101")
     solar_commissioning_date = models.CharField(max_length=10, default="2026-01-01")
     billing_cycle = models.CharField(max_length=7, default="2026-12")
     sanctioned_load_kw = models.FloatField(default=5.0)
@@ -374,8 +406,8 @@ class RMSConsumerAccount(models.Model):
 
     consumer_id = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=120)
-    address = models.CharField(max_length=255, default="Patna, Bihar")
-    tariff_category = models.CharField(max_length=32, default="DS-II")
+    address = models.CharField(max_length=255, default="Sector 4, Zone North")
+    tariff_category = models.CharField(max_length=32, default="RES-101")
     billing_mode = models.CharField(max_length=16, default="POSTPAID")  # POSTPAID | PREPAID
     consumer_type = models.CharField(max_length=16, default="NON_ST")   # NON_ST | ST
     has_solar_net_meter = models.BooleanField(default=False)
@@ -434,9 +466,16 @@ class PostpaidReadingBillRecord(models.Model):
     units_billed = models.FloatField(default=0.0)
     max_demand_kw = models.FloatField(default=0.0)
     billing_demand_kw = models.FloatField(default=0.0)
+    ec_calculation = models.CharField(max_length=255, default="")
+    gross_ec = models.FloatField(default=0.0)
+    ec_subsidy = models.FloatField(default=0.0)
     energy_charge = models.FloatField(default=0.0)
+    gross_fc = models.FloatField(default=0.0)
+    fc_subsidy = models.FloatField(default=0.0)
     fixed_charge = models.FloatField(default=0.0)
     demand_charge = models.FloatField(default=0.0)
+    gross_ed = models.FloatField(default=0.0)
+    ed_subsidy = models.FloatField(default=0.0)
     duty = models.FloatField(default=0.0)
     total_amount = models.FloatField(default=0.0)
     remarks = models.CharField(max_length=255, default="-")

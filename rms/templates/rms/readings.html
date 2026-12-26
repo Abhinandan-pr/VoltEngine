@@ -241,36 +241,54 @@
 <!-- Reading & Daily Bill History -->
 {% if active.billing_mode == 'POSTPAID' %}
 <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm overflow-x-auto">
-  <h3 class="text-sm font-bold text-slate-900 mb-3">Postpaid Reading &amp; Daily Billing Register ({{ active.consumer_type }})</h3>
-  <table class="min-w-full divide-y divide-slate-200 text-xs">
+  <h3 class="text-sm font-bold text-slate-900 mb-3">Postpaid Daily Charge Collection &amp; Billing Register ({{ active.consumer_type }})</h3>
+  <table class="min-w-full divide-y divide-slate-200 text-[11px] whitespace-nowrap">
     <thead class="bg-slate-50 uppercase text-slate-500">
       <tr>
-        <th class="px-3 py-2 text-left">Date</th>
-        <th class="px-3 py-2 text-left">Status &amp; Assessment Tier</th>
-        <th class="px-3 py-2 text-right">Prev &rarr; Curr</th>
-        <th class="px-3 py-2 text-right">Units</th>
-        <th class="px-3 py-2 text-right">Energy</th>
-        <th class="px-3 py-2 text-right">Fixed</th>
-        <th class="px-3 py-2 text-right">Demand</th>
-        <th class="px-3 py-2 text-right">Duty</th>
-        <th class="px-3 py-2 text-right">Total Bill</th>
+        <th class="px-2.5 py-2 text-left">Date</th>
+        <th class="px-2.5 py-2 text-right">Prev Read</th>
+        <th class="px-2.5 py-2 text-right">Curr Read</th>
+        <th class="px-2.5 py-2 text-right">Units</th>
+        <th class="px-2.5 py-2 text-left">Status &amp; Assessment Tier</th>
+        <th class="px-2.5 py-2 text-left">EC Calculation</th>
+        <th class="px-2.5 py-2 text-right">EC</th>
+        <th class="px-2.5 py-2 text-right">EC Sub</th>
+        <th class="px-2.5 py-2 text-right">Net EC</th>
+        <th class="px-2.5 py-2 text-right">ED</th>
+        <th class="px-2.5 py-2 text-right">ED Sub</th>
+        <th class="px-2.5 py-2 text-right">Net ED</th>
+        <th class="px-2.5 py-2 text-right">FC</th>
+        <th class="px-2.5 py-2 text-right">FC Sub</th>
+        <th class="px-2.5 py-2 text-right">Net FC</th>
+        <th class="px-2.5 py-2 text-right">Demand</th>
+        <th class="px-2.5 py-2 text-right">Curr. Assessment</th>
+        <th class="px-2.5 py-2 text-left">Remarks</th>
       </tr>
     </thead>
     <tbody class="divide-y divide-slate-100">
       {% for b in postpaid_bills %}
         <tr>
-          <td class="px-3 py-2 font-semibold">{{ b.reading_date }}</td>
-          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">{{ b.meter_status }}</span> · {{ b.assessment_tier }}</td>
-          <td class="px-3 py-2 text-right">{{ b.previous_reading|floatformat:2 }} &rarr; {{ b.current_reading|floatformat:2 }}</td>
-          <td class="px-3 py-2 text-right font-bold">{{ b.units_billed|floatformat:2 }}</td>
-          <td class="px-3 py-2 text-right">Rs. {{ b.energy_charge|floatformat:2 }}</td>
-          <td class="px-3 py-2 text-right">Rs. {{ b.fixed_charge|floatformat:2 }}</td>
-          <td class="px-3 py-2 text-right">Rs. {{ b.demand_charge|floatformat:2 }}</td>
-          <td class="px-3 py-2 text-right">Rs. {{ b.duty|floatformat:2 }}</td>
-          <td class="px-3 py-2 text-right font-bold text-indigo-700">Rs. {{ b.total_amount|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 font-semibold">{{ b.reading_date }}</td>
+          <td class="px-2.5 py-2 text-right">{{ b.previous_reading|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ b.current_reading|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-bold">{{ b.units_billed|floatformat:2 }}</td>
+          <td class="px-2.5 py-2"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">{{ b.meter_status }}</span> · {{ b.assessment_tier }}</td>
+          <td class="px-2.5 py-2 max-w-xs truncate" title="{{ b.ec_calculation }}">{{ b.ec_calculation|default:"-" }}</td>
+          <td class="px-2.5 py-2 text-right">{{ b.gross_ec|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right text-emerald-700">{{ b.ec_subsidy|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-semibold">{{ b.energy_charge|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ b.gross_ed|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right text-emerald-700">{{ b.ed_subsidy|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-semibold">{{ b.duty|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ b.gross_fc|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right text-emerald-700">{{ b.fc_subsidy|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-semibold">{{ b.fixed_charge|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ b.demand_charge|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-bold text-indigo-700">Rs. {{ b.total_amount|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-slate-600">{{ b.remarks }}</td>
         </tr>
       {% empty %}
-        <tr><td colspan="9" class="px-3 py-4 text-center text-slate-500">No postpaid reading entries yet.</td></tr>
+        <tr><td colspan="18" class="px-3 py-4 text-center text-slate-500">No postpaid reading entries yet.</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -279,27 +297,63 @@
 
 {% if active.billing_mode == 'PREPAID' and prepaid_readings %}
 <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm overflow-x-auto">
-  <h3 class="text-sm font-bold text-slate-900 mb-3">Prepaid Daily DCC Readings</h3>
-  <table class="min-w-full divide-y divide-slate-200 text-xs">
+  <h3 class="text-sm font-bold text-slate-900 mb-3">Prepaid Daily Charge Collection (DCC)</h3>
+  <table class="min-w-full divide-y divide-slate-200 text-[11px] whitespace-nowrap">
     <thead class="bg-slate-50 uppercase text-slate-500">
       <tr>
-        <th class="px-3 py-2 text-left">Date</th>
-        <th class="px-3 py-2 text-right">Units</th>
-        <th class="px-3 py-2 text-right">ToD Adj</th>
-        <th class="px-3 py-2 text-right">Deducted</th>
-        <th class="px-3 py-2 text-right">Wallet After</th>
-        <th class="px-3 py-2 text-left">Remarks</th>
+        <th class="px-2.5 py-2 text-left">Date</th>
+        <th class="px-2.5 py-2 text-right">Prev Read</th>
+        <th class="px-2.5 py-2 text-right">Curr Read</th>
+        <th class="px-2.5 py-2 text-right">Units</th>
+        <th class="px-2.5 py-2 text-left">Status</th>
+        <th class="px-2.5 py-2 text-left">EC Calculation</th>
+        <th class="px-2.5 py-2 text-right">EC</th>
+        <th class="px-2.5 py-2 text-right">EC Sub</th>
+        <th class="px-2.5 py-2 text-right">Net EC</th>
+        <th class="px-2.5 py-2 text-right">ED</th>
+        <th class="px-2.5 py-2 text-right">ED Sub</th>
+        <th class="px-2.5 py-2 text-right">Net ED</th>
+        <th class="px-2.5 py-2 text-right">FC</th>
+        <th class="px-2.5 py-2 text-right">FC Sub</th>
+        <th class="px-2.5 py-2 text-right">Net FC</th>
+        <th class="px-2.5 py-2 text-right">Installment</th>
+        <th class="px-2.5 py-2 text-right">Recharge</th>
+        <th class="px-2.5 py-2 text-right">Rech. Cancel</th>
+        <th class="px-2.5 py-2 text-right">Cr/Dr Adj</th>
+        <th class="px-2.5 py-2 text-right">Virtual VC</th>
+        <th class="px-2.5 py-2 text-right">Curr. Assessment</th>
+        <th class="px-2.5 py-2 text-right">Total Deduction</th>
+        <th class="px-2.5 py-2 text-right">Wallet</th>
+        <th class="px-2.5 py-2 text-left">Remarks</th>
       </tr>
     </thead>
     <tbody class="divide-y divide-slate-100">
       {% for r in prepaid_readings %}
         <tr>
-          <td class="px-3 py-2 font-semibold">{{ r.reading_date }}</td>
-          <td class="px-3 py-2 text-right font-bold">{{ r.total_units }}</td>
-          <td class="px-3 py-2 text-right">{{ r.tod_adj|floatformat:2 }}</td>
-          <td class="px-3 py-2 text-right font-bold">Rs. {{ r.total_deducted|floatformat:2 }}</td>
-          <td class="px-3 py-2 text-right font-bold">Rs. {{ r.wallet_after|floatformat:2 }}</td>
-          <td class="px-3 py-2 text-slate-600">{{ r.remarks }}</td>
+          <td class="px-2.5 py-2 font-semibold">{{ r.reading_date }}</td>
+          <td class="px-2.5 py-2 text-right">{{ r.previous_reading|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ r.current_reading|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-bold">{{ r.total_units|floatformat:2 }}</td>
+          <td class="px-2.5 py-2"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">{{ r.reading_status }}</span></td>
+          <td class="px-2.5 py-2 max-w-xs truncate" title="{{ r.ec_calculation }}">{{ r.ec_calculation|default:"-" }}</td>
+          <td class="px-2.5 py-2 text-right">{{ r.base_ec|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right text-emerald-700">{{ r.ec_subsidy|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-semibold">{{ r.net_ec|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ r.gross_ed|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right text-emerald-700">{{ r.ed_subsidy|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-semibold">{{ r.duty|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ r.gross_fc|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right text-emerald-700">{{ r.fc_subsidy|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-semibold">{{ r.fc|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ r.inst|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right text-emerald-700 font-semibold">{{ r.recharge_amount|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right text-rose-700">{{ r.recharge_cancellation|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ r.credit_debit_adj|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right">{{ r.virtual_vc_adj|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-semibold text-indigo-700">{{ r.current_assessment|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-bold">{{ r.total_deducted|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-right font-bold">{{ r.wallet_after|floatformat:2 }}</td>
+          <td class="px-2.5 py-2 text-slate-600">{{ r.remarks }}</td>
         </tr>
       {% endfor %}
     </tbody>

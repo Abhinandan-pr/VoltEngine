@@ -239,7 +239,7 @@ class PDFGenerator:
         pdf.cell(95, 7, f" Meter / Cap : {consumer.meter_number} | {consumer.solar_capacity_kw} kW", border=1, ln=True)
         pdf.ln(5)
 
-        PDFGenerator._draw_section_header(pdf, "A. NET-METERING ENERGY ACCOUNTING (BERC LAYER 2)")
+        PDFGenerator._draw_section_header(pdf, "A. NET-METERING ENERGY ACCOUNTING (REGULATORY LAYER 2)")
         PDFGenerator._draw_row(pdf, "Opening Carry-Forward Credit", f"{res['opening_carry_forward_credit_kwh']:.2f} kWh")
         PDFGenerator._draw_row(pdf, "Total Grid Import (Verified)", f"{res['total_import_kwh']:.2f} kWh")
         PDFGenerator._draw_row(pdf, "Total Grid Export (Verified)", f"{res['total_export_kwh']:.2f} kWh")

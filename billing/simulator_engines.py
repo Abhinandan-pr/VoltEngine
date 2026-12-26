@@ -1,79 +1,115 @@
-"""Pure-Python billing & Bihar regulatory engines shared across Django and Streamlit."""
+"""Pure-Python billing & utility assessment engines shared across Django and Streamlit."""
 
 from __future__ import annotations
 
 import calendar
 import math
+import random
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 
 DEFAULT_TARIFF_CATEGORIES: Dict[str, Dict[str, Any]] = {
-    "DS-II": {
-        "cat_id": "DS-II",
-        "name": "Domestic Rural",
-        "fixed_charge": 120.0,
-        "demand_rate": 250.0,
-        "subsidy_rate": 1.00,
-        "duty_rate": 0.05,
-        "tod_peak_surcharge": 0.10,
+    "RES-101": {
+        "cat_id": "RES-101",
+        "name": "Residential Standard",
+        "fixed_charge": 140.0,
+        "fc_subsidy_rate": 0.15,
+        "demand_rate": 220.0,
+        "subsidy_rate": 0.85,
+        "duty_rate": 0.06,
+        "ed_subsidy_rate": 0.25,
+        "tod_peak_surcharge": 0.15,
         "tod_offpeak_rebate": 0.20,
         "slabs": [
-            {"Upto KWh": 50, "Rate (₹)": 3.10},
-            {"Upto KWh": 100, "Rate (₹)": 3.60},
-            {"Upto KWh": 999999, "Rate (₹)": 4.10},
+            {"Upto KWh": 50, "Rate (₹)": 3.45},
+            {"Upto KWh": 150, "Rate (₹)": 4.25},
+            {"Upto KWh": 999999, "Rate (₹)": 5.10},
         ],
     },
-    "NDS-I": {
-        "cat_id": "NDS-I",
-        "name": "Non-Domestic Urban",
-        "fixed_charge": 250.0,
-        "demand_rate": 400.0,
+    "COM-201": {
+        "cat_id": "COM-201",
+        "name": "Commercial General",
+        "fixed_charge": 280.0,
+        "fc_subsidy_rate": 0.00,
+        "demand_rate": 380.0,
         "subsidy_rate": 0.00,
         "duty_rate": 0.08,
+        "ed_subsidy_rate": 0.00,
         "tod_peak_surcharge": 0.20,
-        "tod_offpeak_rebate": 0.20,
+        "tod_offpeak_rebate": 0.15,
         "slabs": [
-            {"Upto KWh": 100, "Rate (₹)": 5.50},
-            {"Upto KWh": 999999, "Rate (₹)": 6.50},
+            {"Upto KWh": 100, "Rate (₹)": 5.80},
+            {"Upto KWh": 999999, "Rate (₹)": 6.95},
         ],
     },
-    "IAS-I": {
-        "cat_id": "IAS-I",
-        "name": "Agricultural / Irrigation",
-        "fixed_charge": 90.0,
-        "demand_rate": 150.0,
-        "subsidy_rate": 1.50,
-        "duty_rate": 0.02,
+    "AGR-301": {
+        "cat_id": "AGR-301",
+        "name": "Agricultural Pump",
+        "fixed_charge": 95.0,
+        "fc_subsidy_rate": 0.20,
+        "demand_rate": 160.0,
+        "subsidy_rate": 1.20,
+        "duty_rate": 0.04,
+        "ed_subsidy_rate": 0.50,
         "tod_peak_surcharge": 0.10,
         "tod_offpeak_rebate": 0.25,
         "slabs": [
-            {"Upto KWh": 100, "Rate (₹)": 2.50},
-            {"Upto KWh": 999999, "Rate (₹)": 3.00},
+            {"Upto KWh": 100, "Rate (₹)": 2.75},
+            {"Upto KWh": 999999, "Rate (₹)": 3.30},
         ],
     },
-    "LTIS-I": {
-        "cat_id": "LTIS-I",
-        "name": "LT Industrial",
-        "fixed_charge": 350.0,
-        "demand_rate": 450.0,
+    "IND-401": {
+        "cat_id": "IND-401",
+        "name": "Industrial Power",
+        "fixed_charge": 420.0,
+        "fc_subsidy_rate": 0.00,
+        "demand_rate": 460.0,
         "subsidy_rate": 0.00,
-        "duty_rate": 0.08,
-        "tod_peak_surcharge": 0.20,
-        "tod_offpeak_rebate": 0.20,
+        "duty_rate": 0.09,
+        "ed_subsidy_rate": 0.00,
+        "tod_peak_surcharge": 0.22,
+        "tod_offpeak_rebate": 0.18,
         "slabs": [
-            {"Upto KWh": 200, "Rate (₹)": 6.20},
-            {"Upto KWh": 999999, "Rate (₹)": 7.10},
+            {"Upto KWh": 250, "Rate (₹)": 6.40},
+            {"Upto KWh": 999999, "Rate (₹)": 7.35},
         ],
     },
 }
 
-NEON_CATEGORY_TO_TARIFF: Dict[str, str] = {
-    "Residential": "DS-II",
-    "Commercial": "NDS-I",
-    "Agricultural": "IAS-I",
-    "Industrial": "LTIS-I",
+GRID_CATEGORY_TO_TARIFF: Dict[str, str] = {
+    "Residential": "RES-101",
+    "Commercial": "COM-201",
+    "Agricultural": "AGR-301",
+    "Industrial": "IND-401",
 }
+
+
+def generate_random_tariff(cat_id: Optional[str] = None, name: Optional[str] = None) -> Dict[str, Any]:
+    """Generate a synthetic tariff master with randomized rates and subsidies."""
+    suffix = random.randint(500, 999)
+    code = (cat_id or f"TRF-{suffix}").strip().upper()
+    label = (name or f"Custom Tariff {suffix}").strip()
+    r1 = round(random.uniform(2.8, 4.8), 2)
+    r2 = round(r1 + random.uniform(0.6, 1.4), 2)
+    r3 = round(r2 + random.uniform(0.5, 1.5), 2)
+    return {
+        "cat_id": code,
+        "name": label,
+        "fixed_charge": round(random.uniform(100.0, 400.0), 2),
+        "fc_subsidy_rate": round(random.choice([0.0, 0.1, 0.15, 0.2]), 2),
+        "demand_rate": round(random.uniform(180.0, 450.0), 2),
+        "subsidy_rate": round(random.choice([0.0, 0.5, 0.85, 1.1]), 2),
+        "duty_rate": round(random.uniform(0.04, 0.09), 2),
+        "ed_subsidy_rate": round(random.choice([0.0, 0.15, 0.25]), 2),
+        "tod_peak_surcharge": round(random.uniform(0.10, 0.25), 2),
+        "tod_offpeak_rebate": round(random.uniform(0.15, 0.25), 2),
+        "slabs": [
+            {"Upto KWh": 75, "Rate (₹)": r1},
+            {"Upto KWh": 200, "Rate (₹)": r2},
+            {"Upto KWh": 999999, "Rate (₹)": r3},
+        ],
+    }
 
 
 class SlabEngine:
@@ -103,7 +139,7 @@ class SlabEngine:
             upper_label = "Above" if slab["Upto KWh"] > 90000 else f"{slab['Upto KWh']}"
             breakdown.append(
                 {
-                    "desc": f"{prev_limit + 1}-{upper_label} Units @ Rs.{slab['Rate (₹)']}",
+                    "desc": f"{prev_limit + 1}-{upper_label} ({units_in_slab:g}u @ Rs.{slab['Rate (₹)']})",
                     "charge": cost,
                 }
             )
@@ -114,7 +150,7 @@ class SlabEngine:
 
 
 class MeterAssessmentEngine:
-    """Bihar Supply Code 9.16 energy assessment for a non-functional meter."""
+    """Energy assessment for a non-functional or defective meter."""
 
     @staticmethod
     def assess_defective_meter(
@@ -131,9 +167,9 @@ class MeterAssessmentEngine:
         if history_months not in tuple(range(1, 13)):
             raise ValueError("History period must be between 1 and 12 months.")
         if history_months < 12:
-            basis = "Actual functional history (new consumer / under 12 months)"
+            basis = "Actual functional history (under 12 months)"
         else:
-            basis = "Average consumption over previous 12 months (Bihar Supply Code 9.16)"
+            basis = "Average consumption over previous 12 months"
         if check_meter_units is not None:
             if not math.isfinite(float(check_meter_units)) or float(check_meter_units) < 0:
                 raise ValueError("Check-meter units must be non-negative and finite.")
@@ -156,7 +192,7 @@ class MeterAssessmentEngine:
 
 
 class LFDHEngine:
-    """Annexure 7 unauthorized-use assessment; never a defective-meter fallback."""
+    """L x F x D x H unauthorized-use assessment; never a defective-meter fallback."""
 
     FACTORS = {
         "Domestic power": 0.30,
@@ -178,7 +214,7 @@ class LFDHEngine:
 
 
 class DPSEngine:
-    """Estimate DPS on one unpaid bill principal under Bihar FY 2026-27 rules."""
+    """Estimate Delayed Payment Surcharge (DPS) on an unpaid bill principal."""
 
     @staticmethod
     def calculate(
@@ -198,7 +234,7 @@ class DPSEngine:
 
 
 class DemandAssessmentEngine:
-    """Demand billing rule for tariff categories billed on recorded maximum demand."""
+    """Demand billing rule for demand-based tariffs with a 75% contract-demand floor."""
 
     @staticmethod
     def billing_demand(recorded_md_kw: float, contract_demand_kw: float) -> Dict[str, float]:
@@ -245,10 +281,11 @@ def compute_migration_opening(
     gross_ec, slab_breakdown = SlabEngine.calculate_energy_charge_with_breakdown(
         unbilled_units, tariff["slabs"]
     )
-    subsidy = unbilled_units * tariff.get("subsidy_rate", 0.0)
+    subsidy = min(gross_ec, unbilled_units * tariff.get("subsidy_rate", 0.0))
     net_ec = max(0.0, gross_ec - subsidy)
-    fc = tariff["fixed_charge"]
-    duty = (net_ec + fc) * tariff["duty_rate"]
+    fc = tariff["fixed_charge"] * (1.0 - tariff.get("fc_subsidy_rate", 0.0))
+    gross_ed = (net_ec + fc) * tariff["duty_rate"]
+    duty = max(0.0, gross_ed * (1.0 - tariff.get("ed_subsidy_rate", 0.0)))
     total_unbilled = net_ec + fc + duty
     total_debt = float(old_arrear) + total_unbilled
 
@@ -293,8 +330,10 @@ def compute_prepaid_daily_dcc(
     date_val: Any,
     is_meter_change: bool = False,
     is_non_com: bool = False,
+    reading_status: Optional[str] = None,
+    assessment_note: str = "",
 ) -> Dict[str, Any]:
-    """Pure prepaid daily DCC calculation with ToD, subsidy, excess MD, and D&R."""
+    """Pure prepaid daily DCC calculation with full EC/ED/FC subsidies, installments, and D&R."""
     for label, value in (
         ("Normal units", units_normal),
         ("Off-peak units", units_offpeak),
@@ -321,22 +360,26 @@ def compute_prepaid_daily_dcc(
 
     remarks: List[str] = []
     days_in_month = calendar.monthrange(dt.year, dt.month)[1]
+    prev_reading = round(float(getattr(consumer, "last_reading", 0.0)), 2)
+
+    gross_fc = tariff["fixed_charge"] / days_in_month
+    fc_subsidy = gross_fc * tariff.get("fc_subsidy_rate", 0.0)
+    net_fc = max(0.0, gross_fc - fc_subsidy)
 
     if is_non_com:
-        units_consumed, gross_ec, subsidy, net_ec, penalty, tod_adj = (
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-            0.0,
-        )
-        fc = tariff["fixed_charge"] / days_in_month
-        duty = fc * tariff["duty_rate"]
-        remarks.append("Non-Com (Fixed Charge Only)")
+        units_consumed = 0.0
+        curr_reading = prev_reading
+        gross_ec, ec_subsidy, net_ec, penalty, tod_adj = 0.0, 0.0, 0.0, 0.0, 0.0
+        ec_calc_desc = "Non-Com: 0.00 kWh (No energy charge)"
+        gross_ed = net_fc * tariff.get("duty_rate", 0.0)
+        ed_subsidy = gross_ed * tariff.get("ed_subsidy_rate", 0.0)
+        net_ed = max(0.0, gross_ed - ed_subsidy)
+        r_status = reading_status or "NON_COM"
+        remarks.append(f"Non-Com (Reading unavailable; retained {prev_reading:.2f} kWh)")
     else:
-        units_consumed = units_normal + units_offpeak + units_peak
-        gross_ec, _ = SlabEngine.calculate_energy_charge_with_breakdown(
+        units_consumed = round(units_normal + units_offpeak + units_peak, 2)
+        curr_reading = prev_reading if is_meter_change else round(prev_reading + units_consumed, 2)
+        base_ec, slab_breakup = SlabEngine.calculate_energy_charge_with_breakdown(
             units_consumed, tariff["slabs"]
         )
         base_rate = min(tariff["slabs"], key=lambda x: x["Rate (₹)"])["Rate (₹)"]
@@ -344,22 +387,34 @@ def compute_prepaid_daily_dcc(
         tod_surcharge_amt = units_peak * base_rate * tariff.get("tod_peak_surcharge", 0.10)
         tod_adj = tod_surcharge_amt - tod_rebate_amt
 
-        gross_ec += tod_adj
+        gross_ec = max(0.0, base_ec + tod_adj)
+        slab_txt = " + ".join(b["desc"] for b in slab_breakup) if slab_breakup else "0u"
+        if tod_adj != 0:
+            ec_calc_desc = f"{slab_txt} | ToD {tod_adj:+.2f} = Rs.{gross_ec:.2f}"
+        else:
+            ec_calc_desc = f"{slab_txt} = Rs.{gross_ec:.2f}"
+
         if tod_adj > 0:
             remarks.append(f"ToD Surcharge: +Rs.{tod_adj:.2f}")
         elif tod_adj < 0:
             remarks.append(f"ToD Rebate: -Rs.{abs(tod_adj):.2f}")
 
-        subsidy = units_consumed * tariff.get("subsidy_rate", 0.0)
-        net_ec = max(0.0, gross_ec - subsidy)
-        fc = tariff["fixed_charge"] / days_in_month
-        duty = (net_ec + fc) * tariff["duty_rate"]
+        ec_subsidy = min(gross_ec, units_consumed * tariff.get("subsidy_rate", 0.0))
+        net_ec = max(0.0, gross_ec - ec_subsidy)
+
+        gross_ed = (net_ec + net_fc) * tariff.get("duty_rate", 0.0)
+        ed_subsidy = gross_ed * tariff.get("ed_subsidy_rate", 0.0)
+        net_ed = max(0.0, gross_ed - ed_subsidy)
 
         penalty = 0.0
         if max_demand > consumer.load_kw:
             excess = max_demand - consumer.load_kw
             penalty = excess * tariff["demand_rate"] * 1.5 / days_in_month
-            remarks.append(f"Excess Load (+{excess}KW)")
+            remarks.append(f"Excess Load (+{excess:g}kW)")
+
+        r_status = reading_status or "OK"
+        if assessment_note:
+            remarks.append(assessment_note)
 
     inst = 0.0
     if consumer.arrear_balance > 0:
@@ -372,11 +427,13 @@ def compute_prepaid_daily_dcc(
         if inst == consumer.arrear_balance and inst > 0:
             remarks.append("Arrear Cleared!")
 
-    total_deduction = net_ec + fc + duty + penalty + inst
+    current_assessment = net_ec + net_ed + net_fc + penalty
+    total_deduction = current_assessment + inst
+
     consumer.wallet_balance -= total_deduction
     consumer.arrear_balance -= inst
-    if not is_meter_change:
-        consumer.last_reading += units_consumed
+    if not is_meter_change and not is_non_com:
+        consumer.last_reading = curr_reading
 
     new_amendments = []
     if consumer.wallet_balance < 0:
@@ -394,24 +451,41 @@ def compute_prepaid_daily_dcc(
                 {"Date": date_str, "Type": "Status", "Details": "ACTIVE -> DISCONNECTED"}
             )
 
-    desc = "Daily DCC Bill (with ToD)" if not is_meter_change else "Meter Changeout Final Bill"
+    desc = "Daily Charge Collection (DCC)" if not is_meter_change else "Meter Changeout Final Bill"
+    if not remarks:
+        remarks.append(f"Reading {r_status}: {prev_reading:.2f} -> {curr_reading:.2f} ({units_consumed:g} kWh)")
+
     log_entry = {
         "Date": date_str,
         "Consumer ID": consumer.consumer_id,
+        "Prev Reading": prev_reading,
+        "Curr Reading": curr_reading,
+        "Reading Status": r_status,
         "Norm (U)": units_normal,
         "Off-Pk (U)": units_offpeak,
         "Peak (U)": units_peak,
         "Total Units": units_consumed,
-        "Base EC": round(gross_ec - tod_adj, 2),
+        "EC Calculation": ec_calc_desc,
+        "Base EC": round(gross_ec, 2),
+        "EC Subsidy": round(ec_subsidy, 2),
         "ToD Adj": round(tod_adj, 2),
         "Net EC": round(net_ec, 2),
-        "FC": round(fc, 2),
-        "Duty": round(duty, 2),
+        "Gross ED": round(gross_ed, 2),
+        "ED Subsidy": round(ed_subsidy, 2),
+        "Duty": round(net_ed, 2),
+        "Gross FC": round(gross_fc, 2),
+        "FC Subsidy": round(fc_subsidy, 2),
+        "FC": round(net_fc, 2),
         "Excess MD": round(penalty, 2),
         "Inst": round(inst, 2),
+        "Recharge": 0.0,
+        "Recharge Cancel": 0.0,
+        "Cr/Dr Adj": 0.0,
+        "Virtual VC": 0.0,
+        "Current Assessment": round(current_assessment, 2),
         "Total Deducted": round(total_deduction, 2),
         "Wallet": round(consumer.wallet_balance, 2),
-        "Remarks": ", ".join(remarks) if remarks else "-",
+        "Remarks": "; ".join(remarks),
     }
     return {
         "log_entry": log_entry,
@@ -435,10 +509,11 @@ def compute_prepaid_monthly_settlement(
 
     gross_ec, _ = SlabEngine.calculate_energy_charge_with_breakdown(total_units, tariff["slabs"])
     gross_ec += total_tod_adj
-    total_subsidy = total_units * tariff.get("subsidy_rate", 0.0)
+    total_subsidy = min(gross_ec, total_units * tariff.get("subsidy_rate", 0.0))
     net_ec = max(0.0, gross_ec - total_subsidy)
-    fixed_charge = tariff["fixed_charge"]
-    duty = (net_ec + fixed_charge) * tariff["duty_rate"]
+    fixed_charge = tariff["fixed_charge"] * (1.0 - tariff.get("fc_subsidy_rate", 0.0))
+    gross_ed = (net_ec + fixed_charge) * tariff["duty_rate"]
+    duty = max(0.0, gross_ed * (1.0 - tariff.get("ed_subsidy_rate", 0.0)))
     shadow_bill = net_ec + fixed_charge + duty
 
     daily_energy = sum(l["Net EC"] for l in logs) if logs else 0.0
@@ -489,12 +564,7 @@ def assess_defective_daily_units(
     prev_month_units: Optional[float] = None,
     annual_reference_units: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """3-tier defective meter assessment fallback for Prepaid and Postpaid consumers.
-
-    1. Default: 6-month average -> (six_month_total_units / 6) / days_in_month * billing_days
-    2. Fallback if 6-month avg unavailable: previous month reading -> prev_month_units / days_in_month * billing_days
-    3. Fallback if both unavailable: divide by 12 and multiply -> (annual_reference_units / 12) / days_in_month * billing_days
-    """
+    """3-tier defective meter assessment fallback for Prepaid and Postpaid consumers."""
     if days_in_month <= 0 or billing_days <= 0:
         raise ValueError("days_in_month and billing_days must be positive.")
 
@@ -572,30 +642,38 @@ def compute_postpaid_daily_bill(
     )
     subsidy = min(gross_ec, units * tariff.get("subsidy_rate", 0.0))
     net_ec = max(0.0, gross_ec - subsidy)
-    fc = (tariff["fixed_charge"] / days_in_month) * billing_days
+
+    gross_fc = (tariff["fixed_charge"] / days_in_month) * billing_days
+    fc_subsidy = gross_fc * tariff.get("fc_subsidy_rate", 0.0)
+    net_fc = max(0.0, gross_fc - fc_subsidy)
 
     demand_charge = 0.0
     billing_demand_kw = max_demand_kw
     if consumer_type.upper() == "ST":
-        # ST / Demand-based tariff uses 75% contract demand floor
         billing_demand_kw = max(max_demand_kw, 0.75 * float(load_kw))
         demand_charge = (billing_demand_kw * tariff.get("demand_rate", 0.0) / days_in_month) * billing_days
     elif max_demand_kw > float(load_kw):
         excess_kw = max_demand_kw - float(load_kw)
         demand_charge = (excess_kw * tariff.get("demand_rate", 0.0) * 1.5 / days_in_month) * billing_days
 
-    duty = (net_ec + fc) * tariff.get("duty_rate", 0.0)
-    total_bill = round(net_ec + fc + demand_charge + duty, 2)
+    gross_ed = (net_ec + net_fc) * tariff.get("duty_rate", 0.0)
+    ed_subsidy = gross_ed * tariff.get("ed_subsidy_rate", 0.0)
+    net_ed = max(0.0, gross_ed - ed_subsidy)
+    total_bill = round(net_ec + net_fc + demand_charge + net_ed, 2)
 
     return {
         "units": round(units, 2),
         "gross_ec": round(gross_ec, 2),
         "subsidy": round(subsidy, 2),
         "net_ec": round(net_ec, 2),
-        "fixed_charge": round(fc, 2),
+        "gross_fc": round(gross_fc, 2),
+        "fc_subsidy": round(fc_subsidy, 2),
+        "fixed_charge": round(net_fc, 2),
         "demand_charge": round(demand_charge, 2),
         "billing_demand_kw": round(billing_demand_kw, 2),
-        "duty": round(duty, 2),
+        "gross_ed": round(gross_ed, 2),
+        "ed_subsidy": round(ed_subsidy, 2),
+        "duty": round(net_ed, 2),
         "total_amount": total_bill,
         "slab_breakup": slab_breakup,
         "days_in_month": days_in_month,

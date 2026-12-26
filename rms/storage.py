@@ -15,10 +15,11 @@ from django.http import HttpRequest
 from billing.simulator_engines import (
     DEFAULT_TARIFF_CATEGORIES,
     DPSEngine,
-    NEON_CATEGORY_TO_TARIFF,
+    GRID_CATEGORY_TO_TARIFF,
     compute_migration_opening,
     compute_prepaid_daily_dcc,
     compute_prepaid_monthly_settlement,
+    generate_random_tariff,
 )
 from billing.solar_daily import ACTIVE_READING_STATUSES, SolarDailyAccountingEngine
 from billing.solar_monthly import SolarMonthlySettlementEngine
@@ -158,7 +159,7 @@ def get_grid_directory(
                     "consumer_no": c.consumer_no,
                     "name": c.name,
                     "category": c.category,
-                    "mapped_tariff": NEON_CATEGORY_TO_TARIFF.get(c.category, "DS-II"),
+                    "mapped_tariff": GRID_CATEGORY_TO_TARIFF.get(c.category, "RES-101"),
                     "load_kw": c.load_kw,
                     "dtr_name": dtr.name,
                     "dtr_capacity_kva": dtr.capacity_kva,
@@ -223,7 +224,7 @@ def fetch_grid_consumer_details(consumer_no: str) -> Dict[str, Any]:
         "consumer_no": c.consumer_no,
         "name": c.name,
         "category": c.category,
-        "mapped_tariff": NEON_CATEGORY_TO_TARIFF.get(c.category, "DS-II"),
+        "mapped_tariff": GRID_CATEGORY_TO_TARIFF.get(c.category, "RES-101"),
         "load_kw": c.load_kw,
         "address": f"{dist.name}, {circ.name} (Feeder: {feeder.name})",
         "dtr_name": dtr.name,
@@ -241,6 +242,34 @@ def list_tariffs(request: HttpRequest) -> List[Dict[str, Any]]:
         return sorted(state["tariffs"].values(), key=lambda t: t["cat_id"])
     db_services.ensure_default_tariffs()
     return [t.as_dict() for t in TariffCategory.objects.all()]
+
+
+def create_random_tariff(
+    request: HttpRequest, cat_id: Optional[str] = None, name: Optional[str] = None
+) -> Dict[str, Any]:
+    t = generate_random_tariff(cat_id=cat_id, name=name)
+    if get_storage_mode(request) == SESSION_MODE:
+        state = _get_session_state(request)
+        state["tariffs"][t["cat_id"]] = t
+        _save_session_state(request, state)
+        return t
+
+    obj, _ = TariffCategory.objects.update_or_create(
+        cat_id=t["cat_id"],
+        defaults={
+            "name": t["name"],
+            "fixed_charge": t["fixed_charge"],
+            "fc_subsidy_rate": t["fc_subsidy_rate"],
+            "demand_rate": t["demand_rate"],
+            "subsidy_rate": t["subsidy_rate"],
+            "duty_rate": t["duty_rate"],
+            "ed_subsidy_rate": t["ed_subsidy_rate"],
+            "tod_peak_surcharge": t["tod_peak_surcharge"],
+            "tod_offpeak_rebate": t["tod_offpeak_rebate"],
+            "slabs": t["slabs"],
+        },
+    )
+    return obj.as_dict()
 
 
 def get_overview_data(request: HttpRequest) -> Dict[str, Any]:
@@ -297,10 +326,10 @@ def seed_demo(request: HttpRequest) -> Dict[str, int]:
         create_solar_consumer(
             request,
             consumer_id="SOL-100245",
-            meter_number="SM-BIH-5KW-01",
+            meter_number="SM-NET-5KW-01",
             name="Aarav Sharma",
-            address="Boring Road, Patna, Bihar",
-            tariff_category="DS-II",
+            address="Sector 4, Zone North",
+            tariff_category="RES-101",
             solar_commissioning_date="2026-01-15",
             billing_cycle="2026-12",
             sanctioned_load_kw=5.0,
@@ -333,8 +362,8 @@ def seed_demo(request: HttpRequest) -> Dict[str, int]:
             request,
             old_acc="KNO-001",
             name="Priya Verma",
-            address="Kankarbagh, Patna, Bihar",
-            category_id="DS-II",
+            address="Avenue 12, Zone East",
+            category_id="RES-101",
             old_arrear=1200.0,
             security_dep=1000.0,
             load_kw=2.0,
@@ -383,7 +412,7 @@ def create_solar_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
             consumer_id=rec.consumer_id,
             defaults={
                 "name": rec.name or rec.consumer_id,
-                "address": rec.address or "Patna, Bihar",
+                "address": rec.address or "Sector 4, Zone North",
                 "tariff_category": rec.tariff_category,
                 "billing_mode": "PREPAID",
                 "consumer_type": "NON_ST",
@@ -400,7 +429,7 @@ def create_solar_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
             consumer_id=rec.consumer_id,
             defaults={
                 "name": rec.name or rec.consumer_id,
-                "address": rec.address or "Patna, Bihar",
+                "address": rec.address or "Sector 4, Zone North",
                 "category_id": rec.tariff_category,
                 "wallet_balance": 500.0,
                 "arrear_balance": 0.0,
@@ -435,7 +464,7 @@ def create_solar_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
         consumer_id=cid,
         meter_number=data["meter_number"].strip(),
         solar_connection_flag=True,
-        tariff_category=data.get("tariff_category", "DS-II"),
+        tariff_category=data.get("tariff_category", "RES-101"),
         solar_commissioning_date=data.get("solar_commissioning_date", "2026-01-01"),
         billing_cycle=data.get("billing_cycle", "2026-12"),
         sanctioned_load_kw=float(data.get("sanctioned_load_kw", 5.0)),
@@ -457,7 +486,7 @@ def create_solar_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
         state["rms_consumers"][cid] = {
             "consumer_id": cid,
             "name": domain.name or cid,
-            "address": domain.address or "Patna, Bihar",
+            "address": domain.address or "Sector 4, Zone North",
             "tariff_category": domain.tariff_category,
             "billing_mode": "PREPAID",
             "consumer_type": "NON_ST",
@@ -479,7 +508,7 @@ def create_solar_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
         state["prepaid_consumers"][cid] = {
             "consumer_id": cid,
             "name": domain.name or cid,
-            "address": domain.address or "Patna, Bihar",
+            "address": domain.address or "Sector 4, Zone North",
             "category_id": domain.tariff_category,
             "wallet_balance": 500.0,
             "arrear_balance": 0.0,
@@ -780,19 +809,45 @@ def get_prepaid_workspace(request: HttpRequest, selected_id: Optional[str]) -> D
         if not active:
             return {"consumers": consumers, "active_consumer": None, "tariffs": tariffs}
         readings = [
-            {
-                "reading_date": r.reading_date,
-                "units_normal": r.units_normal,
-                "units_offpeak": r.units_offpeak,
-                "units_peak": r.units_peak,
-                "total_units": r.total_units,
-                "tod_adj": r.tod_adj,
-                "total_deducted": r.total_deducted,
-                "wallet_after": r.wallet_after,
-                "remarks": r.remarks,
-            }
+            r.as_log_dict()
             for r in active.readings.all()
         ]
+        # Normalize keys for templates
+        norm_readings = [
+            {
+                "reading_date": d["Date"],
+                "previous_reading": d["Prev Reading"],
+                "current_reading": d["Curr Reading"],
+                "reading_status": d["Reading Status"],
+                "units_normal": d["Norm (U)"],
+                "units_offpeak": d["Off-Pk (U)"],
+                "units_peak": d["Peak (U)"],
+                "total_units": d["Total Units"],
+                "ec_calculation": d["EC Calculation"],
+                "base_ec": d["Base EC"],
+                "ec_subsidy": d["EC Subsidy"],
+                "tod_adj": d["ToD Adj"],
+                "net_ec": d["Net EC"],
+                "gross_ed": d["Gross ED"],
+                "ed_subsidy": d["ED Subsidy"],
+                "duty": d["Duty"],
+                "gross_fc": d["Gross FC"],
+                "fc_subsidy": d["FC Subsidy"],
+                "fc": d["FC"],
+                "excess_md": d["Excess MD"],
+                "inst": d["Inst"],
+                "recharge_amount": d["Recharge"],
+                "recharge_cancellation": d["Recharge Cancel"],
+                "credit_debit_adj": d["Cr/Dr Adj"],
+                "virtual_vc_adj": d["Virtual VC"],
+                "current_assessment": d["Current Assessment"],
+                "total_deducted": d["Total Deducted"],
+                "wallet_after": d["Wallet"],
+                "remarks": d["Remarks"],
+            }
+            for d in readings
+        ]
+        readings = norm_readings
         ledger = [
             {
                 "entry_date": l.entry_date,
@@ -896,7 +951,7 @@ def migrate_prepaid(request: HttpRequest, **kwargs: Any) -> str:
     state["prepaid_consumers"][cid] = {
         "consumer_id": cid,
         "name": kwargs.get("name", "Consumer"),
-        "address": kwargs.get("address", "Patna, Bihar"),
+        "address": kwargs.get("address", "Sector 4, Zone North"),
         "category_id": kwargs["category_id"],
         "wallet_balance": mig["new_wallet"],
         "arrear_balance": mig["new_arrear"],
@@ -955,6 +1010,8 @@ def post_prepaid_dcc(request: HttpRequest, consumer_id: str, **kwargs: Any) -> D
         max_demand=kwargs["max_demand"],
         date_val=kwargs["reading_date"],
         is_non_com=kwargs.get("is_non_com", False),
+        reading_status=kwargs.get("reading_status"),
+        assessment_note=kwargs.get("assessment_note", ""),
     )
     if "error" in out:
         raise ValueError(out["error"])
@@ -971,17 +1028,31 @@ def post_prepaid_dcc(request: HttpRequest, consumer_id: str, **kwargs: Any) -> D
     state["prepaid_readings"][consumer_id].append(
         {
             "reading_date": log["Date"],
+            "previous_reading": log["Prev Reading"],
+            "current_reading": log["Curr Reading"],
+            "reading_status": log["Reading Status"],
             "units_normal": log["Norm (U)"],
             "units_offpeak": log["Off-Pk (U)"],
             "units_peak": log["Peak (U)"],
             "total_units": log["Total Units"],
+            "ec_calculation": log["EC Calculation"],
             "base_ec": log["Base EC"],
+            "ec_subsidy": log["EC Subsidy"],
             "tod_adj": log["ToD Adj"],
             "net_ec": log["Net EC"],
-            "fc": log["FC"],
+            "gross_ed": log["Gross ED"],
+            "ed_subsidy": log["ED Subsidy"],
             "duty": log["Duty"],
+            "gross_fc": log["Gross FC"],
+            "fc_subsidy": log["FC Subsidy"],
+            "fc": log["FC"],
             "excess_md": log["Excess MD"],
             "inst": log["Inst"],
+            "recharge_amount": log["Recharge"],
+            "recharge_cancellation": log["Recharge Cancel"],
+            "credit_debit_adj": log["Cr/Dr Adj"],
+            "virtual_vc_adj": log["Virtual VC"],
+            "current_assessment": log["Current Assessment"],
             "total_deducted": log["Total Deducted"],
             "wallet_after": log["Wallet"],
             "remarks": log["Remarks"],
@@ -1027,6 +1098,39 @@ def recharge_prepaid(request: HttpRequest, consumer_id: str, amount: float) -> f
     elif c_dict["wallet_balance"] >= 0 and c_dict["negative_days"] > 0:
         c_dict["negative_days"] = 0
         remarks += " (Warning Reset)"
+    state["prepaid_readings"].setdefault(consumer_id, []).append(
+        {
+            "reading_date": str(date.today()),
+            "previous_reading": c_dict["last_reading"],
+            "current_reading": c_dict["last_reading"],
+            "reading_status": "RECHARGE",
+            "units_normal": 0.0,
+            "units_offpeak": 0.0,
+            "units_peak": 0.0,
+            "total_units": 0.0,
+            "ec_calculation": remarks,
+            "base_ec": 0.0,
+            "ec_subsidy": 0.0,
+            "tod_adj": 0.0,
+            "net_ec": 0.0,
+            "gross_ed": 0.0,
+            "ed_subsidy": 0.0,
+            "duty": 0.0,
+            "gross_fc": 0.0,
+            "fc_subsidy": 0.0,
+            "fc": 0.0,
+            "excess_md": 0.0,
+            "inst": 0.0,
+            "recharge_amount": round(amount, 2),
+            "recharge_cancellation": 0.0,
+            "credit_debit_adj": 0.0,
+            "virtual_vc_adj": 0.0,
+            "current_assessment": 0.0,
+            "total_deducted": round(-amount, 2),
+            "wallet_after": round(c_dict["wallet_balance"], 2),
+            "remarks": remarks,
+        }
+    )
     state["prepaid_ledger"][consumer_id].append(
         {
             "entry_date": str(date.today()),
@@ -1038,6 +1142,107 @@ def recharge_prepaid(request: HttpRequest, consumer_id: str, amount: float) -> f
     )
     _save_session_state(request, state)
     return c_dict["wallet_balance"]
+
+
+def apply_prepaid_finance(
+    request: HttpRequest,
+    consumer_id: str,
+    *,
+    event_type: str,
+    amount: float,
+    txn_date: str,
+    remarks: str = "",
+) -> Dict[str, Any]:
+    if get_storage_mode(request) == DB_MODE:
+        return db_services.apply_prepaid_finance_dcc(
+            consumer_id,
+            event_type=event_type,
+            amount=amount,
+            txn_date=txn_date,
+            remarks=remarks,
+        )
+
+    amt = float(amount)
+    if not math.isfinite(amt) or amt == 0:
+        raise ValueError("Transaction amount must be a non-zero finite number.")
+    if event_type in ("RECHARGE", "RECHARGE_CANCEL") and amt <= 0:
+        raise ValueError("Recharge / cancellation amount must be positive.")
+
+    state = _get_session_state(request)
+    c_dict = state["prepaid_consumers"].get(consumer_id)
+    if not c_dict:
+        raise ValueError(f"Prepaid consumer {consumer_id} not found in session.")
+
+    recharge_amt = amt if event_type == "RECHARGE" else 0.0
+    cancel_amt = amt if event_type == "RECHARGE_CANCEL" else 0.0
+    cr_dr_adj = amt if event_type == "CR_DR_ADJ" else 0.0
+    virtual_vc = amt if event_type == "VIRTUAL_VC" else 0.0
+    wallet_delta = (
+        amt
+        if event_type == "RECHARGE"
+        else -amt
+        if event_type == "RECHARGE_CANCEL"
+        else amt
+        if event_type in ("CR_DR_ADJ", "VIRTUAL_VC")
+        else None
+    )
+    if wallet_delta is None:
+        raise ValueError(f"Unsupported finance event type '{event_type}'.")
+
+    desc = remarks or event_type.replace("_", " ").title()
+    entry_type = "CREDIT" if wallet_delta > 0 else "DEBIT"
+
+    c_dict["wallet_balance"] += wallet_delta
+    if c_dict["wallet_balance"] >= 0 and c_dict["status"] == "DISCONNECTED":
+        c_dict["status"] = "ACTIVE"
+        c_dict["negative_days"] = 0
+        desc += " (Auto-Reconnected)"
+    elif c_dict["wallet_balance"] >= 0 and c_dict["negative_days"] > 0:
+        c_dict["negative_days"] = 0
+
+    row = {
+        "reading_date": txn_date,
+        "previous_reading": c_dict["last_reading"],
+        "current_reading": c_dict["last_reading"],
+        "reading_status": event_type,
+        "units_normal": 0.0,
+        "units_offpeak": 0.0,
+        "units_peak": 0.0,
+        "total_units": 0.0,
+        "ec_calculation": desc,
+        "base_ec": 0.0,
+        "ec_subsidy": 0.0,
+        "tod_adj": 0.0,
+        "net_ec": 0.0,
+        "gross_ed": 0.0,
+        "ed_subsidy": 0.0,
+        "duty": 0.0,
+        "gross_fc": 0.0,
+        "fc_subsidy": 0.0,
+        "fc": 0.0,
+        "excess_md": 0.0,
+        "inst": 0.0,
+        "recharge_amount": round(recharge_amt, 2),
+        "recharge_cancellation": round(cancel_amt, 2),
+        "credit_debit_adj": round(cr_dr_adj, 2),
+        "virtual_vc_adj": round(virtual_vc, 2),
+        "current_assessment": 0.0,
+        "total_deducted": round(-wallet_delta, 2),
+        "wallet_after": round(c_dict["wallet_balance"], 2),
+        "remarks": desc,
+    }
+    state["prepaid_readings"].setdefault(consumer_id, []).append(row)
+    state["prepaid_ledger"].setdefault(consumer_id, []).append(
+        {
+            "entry_date": txn_date,
+            "description": desc,
+            "amount": wallet_delta,
+            "entry_type": entry_type,
+            "running_balance": c_dict["wallet_balance"],
+        }
+    )
+    _save_session_state(request, state)
+    return row
 
 
 def pay_prepaid_arrear(

@@ -98,7 +98,7 @@ class SolarConsumerInput(BaseModel):
     consumer_id: str = Field(min_length=1, max_length=128)
     meter_number: str = Field(min_length=1, max_length=64)
     solar_connection_flag: bool = True
-    tariff_category: str = Field(default="DS-II", min_length=1, max_length=32)
+    tariff_category: str = Field(default="RES-101", min_length=1, max_length=32)
     solar_commissioning_date: date = date(2026, 1, 1)
     billing_cycle: str = Field(default="2026-12", pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
     sanctioned_load_kw: float = Field(default=5.0, gt=0, allow_inf_nan=False)

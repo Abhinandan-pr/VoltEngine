@@ -2,7 +2,7 @@
 
 {% block title %}SolarNet 360 · VoltEngine RMS{% endblock %}
 {% block page_title %}SolarNet 360: Net Metering Daily Accounting &amp; Billing{% endblock %}
-{% block page_subtitle %}Layer 1 Provisional Import/Export Energy Ledger · Layer 2 BERC Monthly Regulatory Settlement{% endblock %}
+{% block page_subtitle %}Layer 1 Provisional Import/Export Energy Ledger · Layer 2 Monthly Regulatory Settlement{% endblock %}
 
 {% block content %}
 <!-- Consumer Selector & Registration Toggle -->
@@ -39,7 +39,7 @@
     </div>
     <div>
       <label class="block text-xs font-semibold text-slate-600 mb-1">Meter Serial Number</label>
-      <input type="text" name="meter_number" value="SM-BIH-5KW-02" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      <input type="text" name="meter_number" value="SM-NET-5KW-02" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
     </div>
     <div>
       <label class="block text-xs font-semibold text-slate-600 mb-1">Consumer Name</label>
@@ -147,7 +147,7 @@
   <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
     <div>
       <h2 class="text-sm font-bold text-slate-900">Daily Energy Performance &amp; Credit Position ({{ active_consumer.billing_cycle }})</h2>
-      <p class="text-xs text-slate-500">Provisional energy position — final billing follows BERC monthly settlement rules.</p>
+      <p class="text-xs text-slate-500">Provisional energy position — final billing follows monthly regulatory settlement rules.</p>
     </div>
   </div>
   <div class="h-72">

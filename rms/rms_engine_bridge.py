@@ -49,8 +49,8 @@ def _sync_session_from_legacy(request: HttpRequest) -> None:
             state["rms_consumers"][cid] = {
                 "consumer_id": cid,
                 "name": sc.get("name") or cid,
-                "address": sc.get("address") or "Patna, Bihar",
-                "tariff_category": sc.get("tariff_category", "DS-II"),
+                "address": sc.get("address") or "Sector 4, Zone North",
+                "tariff_category": sc.get("tariff_category", "RES-101"),
                 "billing_mode": "PREPAID",
                 "consumer_type": "NON_ST",
                 "has_solar_net_meter": True,
@@ -73,8 +73,8 @@ def _sync_session_from_legacy(request: HttpRequest) -> None:
             state["rms_consumers"][cid] = {
                 "consumer_id": cid,
                 "name": pc.get("name") or cid,
-                "address": pc.get("address") or "Patna, Bihar",
-                "tariff_category": pc.get("category_id", "DS-II"),
+                "address": pc.get("address") or "Sector 4, Zone North",
+                "tariff_category": pc.get("category_id", "RES-101"),
                 "billing_mode": "PREPAID",
                 "consumer_type": "NON_ST",
                 "has_solar_net_meter": False,
@@ -190,7 +190,7 @@ def register_rms_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
     wallet = float(data.get("wallet_balance", 0.0))
     sec_dep = float(data.get("security_deposit", 0.0))
     cycle = data.get("current_billing_month", "2026-12").strip()
-    tariff_cat = data.get("tariff_category", "DS-II")
+    tariff_cat = data.get("tariff_category", "RES-101")
 
     if load_kw <= 0:
         raise ValueError("Sanctioned load must be greater than zero.")
@@ -203,7 +203,7 @@ def register_rms_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
         rec = {
             "consumer_id": cid,
             "name": data.get("name", cid).strip(),
-            "address": data.get("address", "Patna, Bihar").strip(),
+            "address": data.get("address", "Sector 4, Zone North").strip(),
             "tariff_category": tariff_cat,
             "billing_mode": billing_mode,
             "consumer_type": consumer_type,
@@ -267,7 +267,7 @@ def register_rms_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
         obj = RMSConsumerAccount.objects.create(
             consumer_id=cid,
             name=data.get("name", cid).strip(),
-            address=data.get("address", "Patna, Bihar").strip(),
+            address=data.get("address", "Sector 4, Zone North").strip(),
             tariff_category=tariff_cat,
             billing_mode=billing_mode,
             consumer_type=consumer_type,
@@ -323,12 +323,12 @@ def seed_full_rms_demo(request: HttpRequest) -> Dict[str, int]:
         {
             "consumer_id": "C-POST-101",
             "name": "Suresh Prasad",
-            "address": "Bailey Road, Patna, Bihar",
-            "tariff_category": "DS-II",
+            "address": "Sector 4, Zone North",
+            "tariff_category": "RES-101",
             "billing_mode": "POSTPAID",
             "consumer_type": "NON_ST",
             "has_solar_net_meter": False,
-            "meter_number": "MTR-PAT-101",
+            "meter_number": "MTR-ZN-101",
             "sanctioned_load_kw": 3.0,
             "current_reading": 1240.0,
             "arrear_balance": 850.0,
@@ -339,9 +339,9 @@ def seed_full_rms_demo(request: HttpRequest) -> Dict[str, int]:
         },
         {
             "consumer_id": "C-ST-202",
-            "name": "Magadh Cold Storage",
-            "address": "Fatuha Industrial Area, Bihar",
-            "tariff_category": "LTIS-I",
+            "name": "Apex Cold Storage",
+            "address": "Industrial Park Phase II",
+            "tariff_category": "IND-401",
             "billing_mode": "POSTPAID",
             "consumer_type": "ST",
             "has_solar_net_meter": False,
@@ -368,7 +368,7 @@ def seed_full_rms_demo(request: HttpRequest) -> Dict[str, int]:
                 RMSConsumerAccount.objects.create(
                     consumer_id=sc.consumer_id,
                     name=sc.name or sc.consumer_id,
-                    address=sc.address or "Patna, Bihar",
+                    address=sc.address or "Sector 4, Zone North",
                     tariff_category=sc.tariff_category,
                     billing_mode="PREPAID",
                     consumer_type="NON_ST",
@@ -384,7 +384,7 @@ def seed_full_rms_demo(request: HttpRequest) -> Dict[str, int]:
                 PrepaidConsumerRecord.objects.create(
                     consumer_id=sc.consumer_id,
                     name=sc.name or sc.consumer_id,
-                    address=sc.address or "Patna, Bihar",
+                    address=sc.address or "Sector 4, Zone North",
                     category_id=sc.tariff_category,
                     wallet_balance=500.0,
                     arrear_balance=0.0,
@@ -418,8 +418,8 @@ def seed_full_rms_demo(request: HttpRequest) -> Dict[str, int]:
                 state["prepaid_consumers"][cid] = {
                     "consumer_id": cid,
                     "name": sc.get("name") or cid,
-                    "address": sc.get("address") or "Patna, Bihar",
-                    "category_id": sc.get("tariff_category", "DS-II"),
+                    "address": sc.get("address") or "Sector 4, Zone North",
+                    "category_id": sc.get("tariff_category", "RES-101"),
                     "wallet_balance": 500.0,
                     "arrear_balance": 0.0,
                     "load_kw": sc.get("sanctioned_load_kw", 5.0),
@@ -498,9 +498,16 @@ def list_postpaid_bills(request: HttpRequest, consumer_id: Optional[str] = None)
             "units_billed": b.units_billed,
             "max_demand_kw": b.max_demand_kw,
             "billing_demand_kw": b.billing_demand_kw,
+            "ec_calculation": b.ec_calculation,
+            "gross_ec": b.gross_ec,
+            "ec_subsidy": b.ec_subsidy,
             "energy_charge": b.energy_charge,
+            "gross_fc": b.gross_fc,
+            "fc_subsidy": b.fc_subsidy,
             "fixed_charge": b.fixed_charge,
             "demand_charge": b.demand_charge,
+            "gross_ed": b.gross_ed,
+            "ed_subsidy": b.ed_subsidy,
             "duty": b.duty,
             "total_amount": b.total_amount,
             "remarks": b.remarks,
@@ -581,7 +588,7 @@ def process_unified_reading(
     """Process reading entry for any RMS consumer (Prepaid, Postpaid, ST, Non-ST, Solar)."""
     consumer = _get_rms_consumer_dict(request, consumer_id)
     tariffs = {t["cat_id"]: t for t in storage.list_tariffs(request)}
-    tariff = tariffs.get(consumer["tariff_category"]) or DEFAULT_TARIFF_CATEGORIES["DS-II"]
+    tariff = tariffs.get(consumer["tariff_category"]) or DEFAULT_TARIFF_CATEGORIES["RES-101"]
 
     dt = datetime.strptime(reading_date, "%Y-%m-%d")
     days_in_month = calendar.monthrange(dt.year, dt.month)[1]
@@ -623,8 +630,8 @@ def process_unified_reading(
                 units_peak=0.0,
                 max_demand=max_demand_kw,
                 is_non_com=True,
+                reading_status="NON_COM",
             )
-            log["Remarks"] = f"Reading Not Available (Same Reading {consumer['current_reading']:.2f} kWh) | {log['Remarks']}"
             return {"flow": "PREPAID_NON_COM", "log": log}
 
         if meter_status == "DEFECTIVE":
@@ -650,6 +657,8 @@ def process_unified_reading(
                 units_peak=0.0,
                 max_demand=max_demand_kw,
                 is_non_com=False,
+                reading_status="DEFECTIVE",
+                assessment_note=assessed["tier"],
             )
             _update_rms_consumer_fields(
                 request,
@@ -737,6 +746,7 @@ def process_unified_reading(
         billing_days=billing_days,
     )
 
+    ec_calc = " + ".join(b["desc"] for b in bill["slab_breakup"]) if bill["slab_breakup"] else "0u"
     bill_entry = {
         "consumer_id": consumer_id,
         "reading_date": reading_date,
@@ -748,9 +758,16 @@ def process_unified_reading(
         "units_billed": bill["units"],
         "max_demand_kw": max_demand_kw,
         "billing_demand_kw": bill["billing_demand_kw"],
+        "ec_calculation": f"{ec_calc} = Rs.{bill['gross_ec']:.2f}",
+        "gross_ec": bill["gross_ec"],
+        "ec_subsidy": bill["subsidy"],
         "energy_charge": bill["net_ec"],
+        "gross_fc": bill["gross_fc"],
+        "fc_subsidy": bill["fc_subsidy"],
         "fixed_charge": bill["fixed_charge"],
         "demand_charge": bill["demand_charge"],
+        "gross_ed": bill["gross_ed"],
+        "ed_subsidy": bill["ed_subsidy"],
         "duty": bill["duty"],
         "total_amount": bill["total_amount"],
         "remarks": remarks,
@@ -803,7 +820,7 @@ def execute_mco_postpaid_to_prepaid(
         raise ValueError("New Smart Meter Serial Number is required.")
 
     tariffs = {t["cat_id"]: t for t in storage.list_tariffs(request)}
-    tariff = tariffs.get(consumer["tariff_category"]) or DEFAULT_TARIFF_CATEGORIES["DS-II"]
+    tariff = tariffs.get(consumer["tariff_category"]) or DEFAULT_TARIFF_CATEGORIES["RES-101"]
 
     dps_amt = (
         DPSEngine.calculate(dps_principal, prior_due_date, mco_date)["dps"]

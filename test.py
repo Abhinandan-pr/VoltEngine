@@ -418,7 +418,7 @@ with tabs[1]:
         dps_col2.info(f"DPS calculated through conversion date: {mig_date}")
         dps_result = DPSEngine.calculate(dps_principal, prior_due_date, mig_date)
         st.metric("Estimated DPS at 1.5% per month", f"₹{dps_result['dps']:.2f}")
-        st.caption("After the 10-day grace, the FY 2026–27 Bihar tariff charges 1.5% per month on unpaid bill principal, reckoned from the printed due date. This single-bill estimate excludes DPS arrears and partial-payment allocation; use each bill's outstanding principal and due date separately for multiple bills. [BERC FY 2026–27 tariff order, DPS clause](https://berc.co.in/images/pdf/tariff-order/2026-27/DISCOMs_FO_TARIFF_CN_50_51_DT_180326.pdf)")
+        st.caption("After the 10-day grace period, delayed payment surcharge (DPS) is estimated at 1.5% per month on unpaid bill principal, reckoned from the due date.")
     
     # NEW: Error handling for backwards readings
     if prev_r > curr_r:
@@ -426,7 +426,7 @@ with tabs[1]:
     else:
         if st.button("Convert to Smart Prepaid"):
             try:
-                c, pdf_details = MigrationEngine.migrate(acc, "John Doe", "Patna, Bihar", cat, arr + dps_principal + dps_result["dps"], sec, ld, prev_r, curr_r, mig_date)
+                c, pdf_details = MigrationEngine.migrate(acc, "John Doe", "Sector 4, Zone North", cat, arr + dps_principal + dps_result["dps"], sec, ld, prev_r, curr_r, mig_date)
                 pdf_details["dps"] = dps_result["dps"]
                 DataManager.save_consumer(c)
                 st.success(f"Converted: {c.consumer_id}")
@@ -480,7 +480,7 @@ with tabs[3]:
 
         st.divider()
         st.subheader("Defective meter energy assessment")
-        st.caption("For Bihar, Supply Code 9.16 uses the previous 12 months' average for an established consumer. For a new consumer with less than 12 months, use the actual period the meter worked. A check meter can be used when available. Enter units already billed during the outage so the result is an adjustment rather than a duplicate charge. [BERC Supply Code, clause 9.16](https://berc.co.in/images/pdf/Consolidated-Regl/supply-code-with-amend.pdf)")
+        st.caption("Uses the previous 12 months' average for an established consumer, functional history when under 12 months, or a check meter when available. Enter already-billed units so the result is an adjustment.")
         with st.form("defective_meter_assessment"):
             a1, a2, a3 = st.columns(3)
             meter_event = a1.selectbox("Meter event", ["Defective", "Damaged", "Burnt", "Stolen"])
@@ -510,7 +510,7 @@ with tabs[3]:
                 st.error(str(exc))
 
         with st.expander("Defective MDI / maximum-demand assessment"):
-            st.caption("For Bihar demand-based tariffs, the FY 2026–27 tariff bills the higher of recorded maximum demand and 75% of contract demand. This is a billing-demand floor, not an estimate of missing energy consumption. [BERC FY 2026–27 tariff order](https://berc.co.in/images/pdf/tariff-order/2026-27/DISCOMs_FO_TARIFF_CN_50_51_DT_180326.pdf)")
+            st.caption("For demand-based tariffs, bills the higher of recorded maximum demand and 75% of contract demand.")
             mdi1, mdi2 = st.columns(2)
             recorded_md = mdi1.number_input("Recorded maximum demand (kW; enter 0 if unavailable)", min_value=0.0, value=0.0)
             contract_demand = mdi2.number_input("Contract demand (kW)", min_value=0.0, value=c.load_kw)
@@ -523,7 +523,7 @@ with tabs[3]:
                     st.error(str(exc))
 
         with st.expander("LFDH assessment — unauthorized use only"):
-            st.warning("Do not use LFDH for an ordinary defective or replaced meter. Bihar Annexure 7 uses it for assessment of unauthorized use; this calculator reports assessed units only. It uses L × F × D × H, 12 months maximum only when the period cannot be ascertained, and requires a reasoned assessment order.")
+            st.warning("Do not use LFDH for an ordinary defective or replaced meter. This calculator reports assessed unauthorized-use units only using L × F × D × H.")
             l1, l2 = st.columns(2)
             lfdh_load = l1.number_input("Connected load L (kW)", min_value=0.0, value=2.0)
             lfdh_category = l1.selectbox("Assessment category", list(LFDHEngine.FACTORS.keys()))
@@ -766,7 +766,7 @@ with tabs[9]:
     st.header("☀️ SolarNet 360: Net Metering Daily Energy Accounting & Billing")
     st.caption(
         "Layer 1 performs daily provisional import/export accounting and immutable energy-credit ledger tracking; "
-        "Layer 2 applies approved monthly BERC net-metering settlement, carry-forward credits, fixed/demand charges, and duty."
+        "Layer 2 applies approved monthly net-metering settlement, carry-forward credits, fixed/demand charges, and duty."
     )
 
     solar_engine: SolarDailyAccountingEngine = st.session_state.solar_engine
@@ -775,7 +775,7 @@ with tabs[9]:
     with st.expander("1. Solar Consumer Master (SOLAR_CONSUMER_M)", expanded=not bool(solar_consumers)):
         sc1, sc2, sc3, sc4 = st.columns(4)
         sol_id = sc1.text_input("Consumer Account ID", "SOL-100245")
-        sol_meter = sc1.text_input("Meter Serial Number", "SM-BIH-5KW-01")
+        sol_meter = sc1.text_input("Meter Serial Number", "SM-NET-5KW-01")
         sol_cat = sc2.selectbox("Tariff Category", list(st.session_state.categories.keys()), key="solar_cat")
         sol_cycle = sc2.text_input("Billing Cycle (YYYY-MM)", "2026-12")
         sol_load = sc3.number_input("Sanctioned Load (kW)", min_value=0.5, value=5.0, key="solar_load")
@@ -965,7 +965,7 @@ with tabs[9]:
 
         with t_settle:
             st.caption(
-                f"Active billing period: **{sc.billing_cycle}**. Executes approved BERC net-metering settlement, "
+                f"Active billing period: **{sc.billing_cycle}**. Executes approved net-metering settlement, "
                 "carry-forward of surplus energy credit, monthly telescopic slabs, fixed/demand charges, and duty."
             )
             s_md = st.number_input("Recorded Monthly Max Demand (kW)", min_value=0.0, value=sc.sanctioned_load_kw, key="sol_settle_md")

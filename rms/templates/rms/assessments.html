@@ -1,8 +1,8 @@
 {% extends "rms/base.html" %}
 
-{% block title %}Bihar Assessments · VoltEngine RMS{% endblock %}
-{% block page_title %}Bihar Regulatory Assessments &amp; Service Requests{% endblock %}
-{% block page_subtitle %}Master Data Amendments · Supply Code 9.16 Defective Meter · 75% Contract Demand Floor · Annexure 7 LFDH{% endblock %}
+{% block title %}Regulatory Assessments · VoltEngine RMS{% endblock %}
+{% block page_title %}Regulatory Assessments &amp; Service Requests{% endblock %}
+{% block page_subtitle %}Master Data Amendments · Defective Meter Assessment · 75% Contract Demand Floor · LFDH Unauthorized Use{% endblock %}
 
 {% block content %}
 <!-- Master Data Amendment -->
@@ -40,10 +40,10 @@
   {% endif %}
 </div>
 
-<!-- Bihar Supply Code 9.16 -->
+<!-- Defective Meter Assessment -->
 <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
   <div>
-    <h2 class="text-sm font-bold text-slate-900">2. Defective Meter Energy Assessment (Bihar Supply Code 9.16)</h2>
+    <h2 class="text-sm font-bold text-slate-900">2. Defective Meter Energy Assessment</h2>
     <p class="text-xs text-slate-500 mt-1">Uses previous 12 months average (or functional history &lt;12 months, or check meter if available) and deducts already billed provisional units.</p>
   </div>
   <form hx-post="{% url 'rms:calc_defective_meter' %}" hx-target="#defective-result" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
@@ -118,7 +118,7 @@
   <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
     <div>
       <h2 class="text-sm font-bold text-slate-900">4. LFDH Assessment — Unauthorized Use Only</h2>
-      <p class="text-xs text-amber-700 mt-1">Annexure 7 (L &times; F &times; D &times; H). Never use as a defective-meter fallback.</p>
+      <p class="text-xs text-amber-700 mt-1">L &times; F &times; D &times; H formula. Never use as a defective-meter fallback.</p>
     </div>
     <form hx-post="{% url 'rms:calc_lfdh' %}" hx-target="#lfdh-result" class="space-y-4 text-sm">
       {% csrf_token %}

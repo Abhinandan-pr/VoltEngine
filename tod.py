@@ -229,19 +229,19 @@ class DataManager:
     def init():
         if 'categories' not in st.session_state:
             st.session_state.categories = {
-                "DS-II": {
-                    "cat_id": "DS-II", "name": "Domestic Rural", "fixed_charge": 120.0,
-                    "demand_rate": 250.0, "subsidy_rate": 1.00, "duty_rate": 0.05,
-                    "tod_peak_surcharge": 0.10, # +10% 
-                    "tod_offpeak_rebate": 0.20, # -20%
-                    "slabs": [{"Upto KWh": 50, "Rate (₹)": 3.10}, {"Upto KWh": 100, "Rate (₹)": 3.60}, {"Upto KWh": 999999, "Rate (₹)": 4.10}]
+                "RES-101": {
+                    "cat_id": "RES-101", "name": "Residential Standard", "fixed_charge": 140.0,
+                    "demand_rate": 220.0, "subsidy_rate": 0.85, "duty_rate": 0.06,
+                    "tod_peak_surcharge": 0.15,
+                    "tod_offpeak_rebate": 0.20,
+                    "slabs": [{"Upto KWh": 50, "Rate (₹)": 3.45}, {"Upto KWh": 150, "Rate (₹)": 4.25}, {"Upto KWh": 999999, "Rate (₹)": 5.10}]
                 },
-                "NDS-I": { 
-                    "cat_id": "NDS-I", "name": "Non-Domestic Urban", "fixed_charge": 250.0,
-                    "demand_rate": 400.0, "subsidy_rate": 0.00, "duty_rate": 0.08,
-                    "tod_peak_surcharge": 0.20, # +20%
-                    "tod_offpeak_rebate": 0.20, # -20%
-                    "slabs": [{"Upto KWh": 100, "Rate (₹)": 5.50}, {"Upto KWh": 999999, "Rate (₹)": 6.50}]
+                "COM-201": {
+                    "cat_id": "COM-201", "name": "Commercial General", "fixed_charge": 280.0,
+                    "demand_rate": 380.0, "subsidy_rate": 0.00, "duty_rate": 0.08,
+                    "tod_peak_surcharge": 0.20,
+                    "tod_offpeak_rebate": 0.15,
+                    "slabs": [{"Upto KWh": 100, "Rate (₹)": 5.80}, {"Upto KWh": 999999, "Rate (₹)": 6.95}]
                 }
             }
         if 'consumers' not in st.session_state: st.session_state.consumers = {}
@@ -614,7 +614,7 @@ with tabs[1]:
         st.error("⚠️ Previous Billed Reading cannot be greater than the Migration Day Reading!")
     else:
         if st.button("Migrate to Prepaid"):
-            c, pdf_details = MigrationEngine.migrate(acc, "John Doe", "Patna, Bihar", cat, arr, sec, ld, prev_r, curr_r, mig_date)
+            c, pdf_details = MigrationEngine.migrate(acc, "John Doe", "Sector 4, Zone North", cat, arr, sec, ld, prev_r, curr_r, mig_date)
             DataManager.save_consumer(c)
             st.success(f"Migrated: {c.consumer_id}")
             st.session_state[f"pdf_{c.consumer_id}_mig"] = PDFGenerator.generate_conversion_bill(c, pdf_details)

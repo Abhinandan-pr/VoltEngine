@@ -38,16 +38,18 @@ from rms.models import (
 
 
 def ensure_default_tariffs() -> None:
-    """Seed DS-II and NDS-I tariffs if missing."""
+    """Seed synthetic default tariffs if missing."""
     for cat_id, cfg in DEFAULT_TARIFF_CATEGORIES.items():
         TariffCategory.objects.get_or_create(
             cat_id=cat_id,
             defaults={
                 "name": cfg["name"],
                 "fixed_charge": cfg["fixed_charge"],
+                "fc_subsidy_rate": cfg.get("fc_subsidy_rate", 0.0),
                 "demand_rate": cfg["demand_rate"],
                 "subsidy_rate": cfg["subsidy_rate"],
                 "duty_rate": cfg["duty_rate"],
+                "ed_subsidy_rate": cfg.get("ed_subsidy_rate", 0.0),
                 "tod_peak_surcharge": cfg["tod_peak_surcharge"],
                 "tod_offpeak_rebate": cfg["tod_offpeak_rebate"],
                 "slabs": cfg["slabs"],
@@ -402,7 +404,7 @@ def migrate_postpaid_consumer(
     rec = PrepaidConsumerRecord.objects.create(
         consumer_id=mig["consumer_id"],
         name=name.strip() or "Consumer",
-        address=address.strip() or "Patna, Bihar",
+        address=address.strip() or "Sector 4, Zone North",
         category_id=category_id,
         wallet_balance=mig["new_wallet"],
         arrear_balance=mig["new_arrear"],
@@ -443,6 +445,8 @@ def post_prepaid_daily_dcc(
     units_peak: float,
     max_demand: float,
     is_non_com: bool = False,
+    reading_status: Optional[str] = None,
+    assessment_note: str = "",
 ) -> Dict[str, Any]:
     rec = PrepaidConsumerRecord.objects.select_for_update().get(consumer_id=consumer_id)
     tariff = get_tariff_dict(rec.category_id)
@@ -455,6 +459,8 @@ def post_prepaid_daily_dcc(
         max_demand=max_demand,
         date_val=reading_date,
         is_non_com=is_non_com,
+        reading_status=reading_status,
+        assessment_note=assessment_note,
     )
     if "error" in out:
         raise ValueError(out["error"])
@@ -469,17 +475,31 @@ def post_prepaid_daily_dcc(
     PrepaidReadingLog.objects.create(
         consumer=rec,
         reading_date=log["Date"],
+        previous_reading=log["Prev Reading"],
+        current_reading=log["Curr Reading"],
+        reading_status=log["Reading Status"],
         units_normal=log["Norm (U)"],
         units_offpeak=log["Off-Pk (U)"],
         units_peak=log["Peak (U)"],
         total_units=log["Total Units"],
+        ec_calculation=log["EC Calculation"],
         base_ec=log["Base EC"],
+        ec_subsidy=log["EC Subsidy"],
         tod_adj=log["ToD Adj"],
         net_ec=log["Net EC"],
-        fc=log["FC"],
+        gross_ed=log["Gross ED"],
+        ed_subsidy=log["ED Subsidy"],
         duty=log["Duty"],
+        gross_fc=log["Gross FC"],
+        fc_subsidy=log["FC Subsidy"],
+        fc=log["FC"],
         excess_md=log["Excess MD"],
         inst=log["Inst"],
+        recharge_amount=log["Recharge"],
+        recharge_cancellation=log["Recharge Cancel"],
+        credit_debit_adj=log["Cr/Dr Adj"],
+        virtual_vc_adj=log["Virtual VC"],
+        current_assessment=log["Current Assessment"],
         total_deducted=log["Total Deducted"],
         wallet_after=log["Wallet"],
         remarks=log["Remarks"],
@@ -493,6 +513,90 @@ def post_prepaid_daily_dcc(
         running_balance=rec.wallet_balance,
     )
     return log
+
+
+@transaction.atomic
+def apply_prepaid_finance_dcc(
+    consumer_id: str,
+    *,
+    event_type: str,
+    amount: float,
+    txn_date: str,
+    remarks: str = "",
+) -> Dict[str, Any]:
+    """Post Recharge, Recharge Cancellation, Cr/Dr Adjustment, or Virtual VC into wallet & DCC."""
+    amt = float(amount)
+    if not math.isfinite(amt) or amt == 0:
+        raise ValueError("Transaction amount must be a non-zero finite number.")
+    if event_type in ("RECHARGE", "RECHARGE_CANCEL") and amt <= 0:
+        raise ValueError("Recharge / cancellation amount must be positive.")
+
+    rec = PrepaidConsumerRecord.objects.select_for_update().get(consumer_id=consumer_id)
+    recharge_amt = 0.0
+    cancel_amt = 0.0
+    cr_dr_adj = 0.0
+    virtual_vc = 0.0
+    wallet_delta = 0.0
+    entry_type = "INFO"
+
+    if event_type == "RECHARGE":
+        recharge_amt = amt
+        wallet_delta = amt
+        entry_type = "CREDIT"
+        desc = remarks or "Wallet Recharge"
+    elif event_type == "RECHARGE_CANCEL":
+        cancel_amt = amt
+        wallet_delta = -amt
+        entry_type = "DEBIT"
+        desc = remarks or "Recharge Cancellation"
+    elif event_type == "CR_DR_ADJ":
+        cr_dr_adj = amt
+        wallet_delta = amt
+        entry_type = "CREDIT" if amt > 0 else "DEBIT"
+        desc = remarks or ("Credit Adjustment" if amt > 0 else "Debit Adjustment")
+    elif event_type == "VIRTUAL_VC":
+        virtual_vc = amt
+        wallet_delta = amt
+        entry_type = "CREDIT" if amt > 0 else "DEBIT"
+        desc = remarks or ("Virtual VC Credit" if amt > 0 else "Virtual VC Debit")
+    else:
+        raise ValueError(f"Unsupported finance event type '{event_type}'.")
+
+    rec.wallet_balance += wallet_delta
+    if rec.wallet_balance >= 0 and rec.status == "DISCONNECTED":
+        rec.status = "ACTIVE"
+        rec.negative_days = 0
+        desc += " (Auto-Reconnected)"
+    elif rec.wallet_balance >= 0 and rec.negative_days > 0:
+        rec.negative_days = 0
+    rec.save()
+
+    total_deduction = round(-wallet_delta, 2)
+    log_row = PrepaidReadingLog.objects.create(
+        consumer=rec,
+        reading_date=txn_date,
+        previous_reading=rec.last_reading,
+        current_reading=rec.last_reading,
+        reading_status=event_type,
+        ec_calculation=desc,
+        recharge_amount=round(recharge_amt, 2),
+        recharge_cancellation=round(cancel_amt, 2),
+        credit_debit_adj=round(cr_dr_adj, 2),
+        virtual_vc_adj=round(virtual_vc, 2),
+        current_assessment=0.0,
+        total_deducted=total_deduction,
+        wallet_after=round(rec.wallet_balance, 2),
+        remarks=desc,
+    )
+    PrepaidLedgerEntry.objects.create(
+        consumer=rec,
+        entry_date=txn_date,
+        description=desc,
+        amount=wallet_delta,
+        entry_type=entry_type,
+        running_balance=rec.wallet_balance,
+    )
+    return log_row.as_log_dict()
 
 
 @transaction.atomic
@@ -520,6 +624,18 @@ def process_prepaid_recharge(consumer_id: str, amount: float) -> float:
         rec.negative_days = 0
         remarks += " (Warning Reset)"
     rec.save()
+    PrepaidReadingLog.objects.create(
+        consumer=rec,
+        reading_date=str(date.today()),
+        previous_reading=rec.last_reading,
+        current_reading=rec.last_reading,
+        reading_status="RECHARGE",
+        ec_calculation=remarks,
+        recharge_amount=round(amount, 2),
+        total_deducted=round(-amount, 2),
+        wallet_after=round(rec.wallet_balance, 2),
+        remarks=remarks,
+    )
     PrepaidLedgerEntry.objects.create(
         consumer=rec,
         entry_date=str(date.today()),
@@ -611,9 +727,9 @@ def seed_demo_portfolio() -> Dict[str, int]:
     if not SolarConsumerRecord.objects.filter(consumer_id="SOL-100245").exists():
         sc = SolarConsumerRecord.objects.create(
             consumer_id="SOL-100245",
-            meter_number="SM-BIH-5KW-01",
+            meter_number="SM-NET-5KW-01",
             solar_connection_flag=True,
-            tariff_category="DS-II",
+            tariff_category="RES-101",
             solar_commissioning_date="2026-01-15",
             billing_cycle="2026-12",
             sanctioned_load_kw=5.0,
@@ -622,7 +738,7 @@ def seed_demo_portfolio() -> Dict[str, int]:
             last_export_cumulative_kwh=500.0,
             energy_credit_balance_kwh=0.0,
             name="Aarav Sharma",
-            address="Boring Road, Patna, Bihar",
+            address="Sector 4, Zone North",
         )
         demo_days = [
             ("2026-12-01", 1012.0, 518.0),  # +12 imp, +18 exp -> credit 6
@@ -646,8 +762,8 @@ def seed_demo_portfolio() -> Dict[str, int]:
         prec = migrate_postpaid_consumer(
             old_acc="KNO-001",
             name="Priya Verma",
-            address="Kankarbagh, Patna, Bihar",
-            category_id="DS-II",
+            address="Avenue 12, Zone East",
+            category_id="RES-101",
             old_arrear=1200.0,
             security_dep=1000.0,
             load_kw=2.0,
