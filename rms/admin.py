@@ -7,7 +7,10 @@ from .models import (
     GridDistrict,
     GridFeeder,
     GridSubstation,
+    MCOEventRecord,
+    PostpaidReadingBillRecord,
     PrepaidConsumerRecord,
+    RMSConsumerAccount,
     PrepaidLedgerEntry,
     PrepaidReadingLog,
     PrepaidSettlementRecord,
@@ -120,3 +123,22 @@ class GridConsumerAdmin(ReadOnlyGridAdmin):
     list_display = ("consumer_no", "name", "category", "load_kw", "dtr")
     search_fields = ("consumer_no", "name")
     list_filter = ("category",)
+
+
+@admin.register(RMSConsumerAccount)
+class RMSConsumerAccountAdmin(admin.ModelAdmin):
+    list_display = ("consumer_id", "name", "billing_mode", "consumer_type", "has_solar_net_meter", "tariff_category", "sanctioned_load_kw", "wallet_balance", "arrear_balance")
+    search_fields = ("consumer_id", "name", "meter_number")
+    list_filter = ("billing_mode", "consumer_type", "has_solar_net_meter", "tariff_category")
+
+
+@admin.register(MCOEventRecord)
+class MCOEventRecordAdmin(admin.ModelAdmin):
+    list_display = ("mco_id", "consumer_id", "mco_type", "mco_date", "old_meter_number", "new_meter_number", "old_final_reading", "arrear_at_mco")
+    list_filter = ("mco_type",)
+
+
+@admin.register(PostpaidReadingBillRecord)
+class PostpaidReadingBillAdmin(admin.ModelAdmin):
+    list_display = ("consumer_id", "reading_date", "meter_status", "units_billed", "total_amount", "assessment_tier")
+    list_filter = ("meter_status",)

@@ -32,16 +32,28 @@
         <a href="{% url 'rms:overview' %}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {% if nav == 'overview' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
           <span>Executive Overview</span>
         </a>
+        <a href="{% url 'rms:consumers' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if nav == 'consumers' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
+          <span>Consumer Master</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-700 text-slate-200 font-semibold">RMS</span>
+        </a>
+        <a href="{% url 'rms:readings' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if nav == 'readings' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
+          <span>Reading Entry &amp; Billing</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">Daily</span>
+        </a>
+        <a href="{% url 'rms:mco' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if nav == 'mco' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
+          <span>MCO &amp; Conversions</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold">MC Data</span>
+        </a>
         <a href="{% url 'rms:solar' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if nav == 'solar' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
-          <span>SolarNet 360</span>
-          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Net Meter</span>
+          <span>Solar Net-Meter Ledger</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Solar</span>
+        </a>
+        <a href="{% url 'rms:prepaid' %}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {% if nav == 'prepaid' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
+          <span>Prepaid Finance &amp; True-Up</span>
         </a>
         <a href="{% url 'rms:grid' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if nav == 'grid' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
           <span>Bihar Grid Directory</span>
           <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-semibold">Neon DB</span>
-        </a>
-        <a href="{% url 'rms:prepaid' %}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {% if nav == 'prepaid' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
-          <span>Prepaid Billing</span>
         </a>
         <a href="{% url 'rms:assessments' %}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {% if nav == 'assessments' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
           <span>Bihar Assessments</span>

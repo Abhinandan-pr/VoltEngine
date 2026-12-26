@@ -1,0 +1,352 @@
+{% extends "rms/base.html" %}
+
+{% block title %}Reading Entry &amp; Daily Billing · VoltEngine RMS{% endblock %}
+{% block page_title %}Reading Entry &amp; Daily Billing{% endblock %}
+{% block page_subtitle %}Prepaid (API Reading Available Yes/No · Non-Com) · Postpaid (ST / Non-ST) · 3-Tier Defective Meter Fallback · Solar Net-Meter{% endblock %}
+
+{% block content %}
+<!-- Consumer Selector -->
+<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+  {% if consumers %}
+    <form method="get" action="{% url 'rms:readings' %}" class="flex flex-wrap items-center gap-3">
+      <label class="text-xs font-semibold uppercase tracking-wider text-slate-500">Select Consumer</label>
+      <select name="consumer" onchange="this.form.submit()" class="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-900">
+        {% for c in consumers %}
+          <option value="{{ c.consumer_id }}" {% if active and c.consumer_id == active.consumer_id %}selected{% endif %}>
+            {{ c.consumer_id }} · {{ c.name }} [{{ c.billing_mode }} / {{ c.consumer_type }}{% if c.has_solar_net_meter %} / SOLAR{% endif %}]
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+  {% else %}
+    <span class="text-sm text-slate-500">No consumers in Consumer Master. Click <strong>Load Demo Portfolio</strong> or register a consumer.</span>
+  {% endif %}
+  <div class="flex gap-2">
+    <a href="{% url 'rms:consumers' %}" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50">Consumer Master</a>
+    {% if active %}
+      <a href="{% url 'rms:mco' %}?consumer={{ active.consumer_id }}" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800">MCO / Convert</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if active %}
+<!-- Active Consumer Attribute Banner -->
+<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-[11px] font-semibold uppercase text-slate-500">Billing Mode &amp; Type</div>
+    <div class="mt-1.5 flex flex-wrap gap-1.5">
+      <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if active.billing_mode == 'PREPAID' %}bg-indigo-100 text-indigo-800{% else %}bg-slate-100 text-slate-800{% endif %}">{{ active.billing_mode }}</span>
+      <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {% if active.consumer_type == 'ST' %}bg-amber-100 text-amber-800{% else %}bg-sky-50 text-sky-700{% endif %}">{{ active.consumer_type }}</span>
+      {% if active.has_solar_net_meter %}<span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">SOLAR</span>{% endif %}
+    </div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-[11px] font-semibold uppercase text-slate-500">Meter &amp; Prev Reading</div>
+    <div class="mt-1 text-base font-extrabold text-slate-900">{{ active.current_reading|floatformat:2 }} kWh</div>
+    <div class="text-xs text-slate-500 font-mono">{{ active.meter_number }}</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-[11px] font-semibold uppercase text-slate-500">Tariff &amp; Load</div>
+    <div class="mt-1 text-base font-extrabold text-slate-900">{{ active.tariff_category }} · {{ active.sanctioned_load_kw }} kW</div>
+    <div class="text-xs text-slate-500">Cycle {{ active.current_billing_month }}</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-[11px] font-semibold uppercase text-slate-500">{% if active.billing_mode == 'PREPAID' %}Wallet Balance{% else %}Billed / Arrear{% endif %}</div>
+    <div class="mt-1 text-base font-extrabold {% if active.billing_mode == 'PREPAID' %}text-indigo-700{% else %}text-amber-700{% endif %}">
+      Rs. {% if active.billing_mode == 'PREPAID' %}{{ active.wallet_balance|floatformat:2 }}{% else %}{{ active.arrear_balance|floatformat:2 }}{% endif %}
+    </div>
+    {% if active.billing_mode == 'PREPAID' %}<div class="text-xs text-slate-500">Arrear: Rs. {{ active.arrear_balance|floatformat:2 }}</div>{% endif %}
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+    <div class="text-[11px] font-semibold uppercase text-slate-500">{% if active.has_solar_net_meter %}Solar Credit Bank{% else %}Status{% endif %}</div>
+    {% if active.has_solar_net_meter %}
+      <div class="mt-1 text-base font-extrabold text-emerald-700">{{ active.energy_credit_balance_kwh|default:0|floatformat:2 }} kWh</div>
+      <div class="text-xs text-slate-500">{{ active.solar_capacity_kw }} kW Plant</div>
+    {% else %}
+      <div class="mt-1 text-base font-extrabold text-emerald-700">{{ active.status }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Main Reading Entry Form -->
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h2 class="text-base font-bold text-slate-900">Enter Meter Reading &amp; Calculate Daily Bill</h2>
+      <p class="text-xs text-slate-500 mt-0.5">
+        {% if active.billing_mode == 'PREPAID' %}
+          Prepaid readings arrive via MDM/API or manual push. If Reading Available = <strong>No</strong>, the previous reading is retained (Non-Com).
+        {% else %}
+          Postpaid {{ active.consumer_type }} billing. Defective meters automatically apply the 3-tier assessment fallback.
+        {% endif %}
+      </p>
+    </div>
+  </div>
+
+  <form method="post" action="{% url 'rms:reading_submit' %}" class="space-y-5 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="consumer_id" value="{{ active.consumer_id }}" />
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Reading Date</label>
+        <input type="date" name="reading_date" value="{{ today_str }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+
+      {% if active.billing_mode == 'PREPAID' %}
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Reading Available? (API / MDM)</label>
+          <select id="reading-avail-select" name="reading_available" onchange="syncReadingForm()" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold">
+            <option value="yes">Yes — Reading Available</option>
+            <option value="no">No — Not Available (Non-Com: Same Reading)</option>
+          </select>
+        </div>
+      {% else %}
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Billing Days</label>
+          <input type="number" min="1" max="366" name="billing_days" value="1" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+        </div>
+      {% endif %}
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Meter Status</label>
+        <select id="meter-status-select" name="meter_status" onchange="syncReadingForm()" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold">
+          <option value="OK">OK (Functional Meter)</option>
+          <option value="DEFECTIVE">DEFECTIVE (3-Tier Assessment Fallback)</option>
+          {% if active.has_solar_net_meter %}
+            <option value="MISSING">MISSING (Solar MDM Event)</option>
+            <option value="COMM_FAILURE">COMM_FAILURE (Solar MDM Event)</option>
+          {% endif %}
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Entry Mode</label>
+        <select id="entry-mode-select" name="entry_mode" onchange="syncReadingForm()" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold">
+          {% if active.has_solar_net_meter %}
+            <option value="SOLAR_NET_METER">Solar Net-Meter (Import + Export)</option>
+          {% endif %}
+          <option value="CUMULATIVE">Cumulative Register Reading</option>
+          <option value="TOD">{% if active.billing_mode == 'PREPAID' %}Prepaid ToD / Interval Units{% else %}Direct Interval Units{% endif %}</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Non-Com Notice (when Prepaid Reading Available = No) -->
+    <div id="noncom-banner" class="hidden rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-900">
+      <strong>Non-Communicating (Non-Com) Mode:</strong> Reading is unavailable, so the previous reading (<strong>{{ active.current_reading|floatformat:2 }} kWh</strong>) is carried forward unchanged. Only daily fixed charge, duty on fixed charge, and arrear installment will be billed.
+    </div>
+
+    <!-- 3-Tier Defective Meter Fallback Box -->
+    <div id="defective-box" class="hidden rounded-xl bg-indigo-50 border border-indigo-200 p-4 space-y-3">
+      <div>
+        <div class="text-xs font-bold uppercase tracking-wider text-indigo-900">Defective Meter Assessment Fallback Chain</div>
+        <p class="text-xs text-indigo-800 mt-0.5">
+          1. Default: <strong>6-Month Average</strong> (&divide; 6 &divide; days) &rarr;
+          2. If unavailable: <strong>Previous Month Units</strong> (&divide; days) &rarr;
+          3. If unavailable: <strong>Reference Reading &divide; 12</strong> &divide; days &times; billing days.
+        </p>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Tier 1: 6-Month Total Units (kWh)</label>
+          <input type="number" step="0.1" min="0" name="six_month_total_units" value="{{ active.six_month_total_units|default:'' }}" placeholder="Leave blank if N/A" class="w-full rounded-xl border border-indigo-300 bg-white px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Tier 2: Previous Month Units (kWh)</label>
+          <input type="number" step="0.1" min="0" name="prev_month_units" value="{{ active.prev_month_units|default:'' }}" placeholder="Fallback if 6-mo N/A" class="w-full rounded-xl border border-indigo-300 bg-white px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Tier 3: 12-Month Reference (&divide; 12)</label>
+          <input type="number" step="0.1" min="0" name="annual_reference_units" value="{{ active.annual_reference_units|default:'' }}" placeholder="Fallback if avg N/A" class="w-full rounded-xl border border-indigo-300 bg-white px-3 py-2" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Standard Cumulative Reading Inputs -->
+    <div id="cumulative-box" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Current Meter Reading (kWh) — Prev: {{ active.current_reading|floatformat:2 }}</label>
+        <input type="number" step="0.01" min="0" name="current_reading" value="{{ active.current_reading|add:10 }}" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Max Demand (kW) {% if active.consumer_type == 'ST' %}(75% Floor Applied){% endif %}</label>
+        <input type="number" step="0.1" min="0" name="max_demand_kw" value="{{ active.sanctioned_load_kw }}" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+    </div>
+
+    <!-- ToD / Interval Units Inputs -->
+    <div id="tod-box" class="hidden grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Normal / Base Units (kWh)</label>
+        <input type="number" step="0.1" min="0" name="units_normal" value="4.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Off-Peak Units (kWh)</label>
+        <input type="number" step="0.1" min="0" name="units_offpeak" value="3.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Peak Units (kWh)</label>
+        <input type="number" step="0.1" min="0" name="units_peak" value="2.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Max Demand (kW)</label>
+        <input type="number" step="0.1" min="0" name="max_demand_kw" value="{{ active.sanctioned_load_kw }}" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+    </div>
+
+    <!-- Solar Net-Meter Inputs -->
+    {% if active.has_solar_net_meter %}
+    <div id="solar-box" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs font-bold uppercase tracking-wider text-emerald-900">Solar Net-Meter Register Readings</div>
+        <select id="solar-src-select" name="solar_source_type" onchange="syncReadingForm()" class="rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold">
+          <option value="INTERVAL">INTERVAL (Daily Import/Export)</option>
+          <option value="CUMULATIVE_DELTA">CUMULATIVE_DELTA (Registers)</option>
+        </select>
+      </div>
+      <div id="solar-interval-fields" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Daily Grid Import (kWh)</label>
+          <input type="number" step="0.01" min="0" name="daily_import_kwh" value="12.0" class="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Daily Grid Export (kWh)</label>
+          <input type="number" step="0.01" min="0" name="daily_export_kwh" value="18.0" class="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Solar Generation Meter (kWh, opt)</label>
+          <input type="number" step="0.1" min="0" name="solar_generation_kwh" value="0" class="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2" />
+        </div>
+      </div>
+      <div id="solar-cum-fields" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Today Import Cumulative (kWh)</label>
+          <input type="number" step="0.01" min="0" name="import_cumulative_kwh" value="1067.0" class="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Today Export Cumulative (kWh)</label>
+          <input type="number" step="0.01" min="0" name="export_cumulative_kwh" value="572.0" class="w-full rounded-xl border border-emerald-300 bg-white px-3 py-2" />
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    <button type="submit" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+      Submit Reading &amp; Run Daily Billing
+    </button>
+  </form>
+</div>
+
+<!-- Reading & Daily Bill History -->
+{% if active.billing_mode == 'POSTPAID' %}
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm overflow-x-auto">
+  <h3 class="text-sm font-bold text-slate-900 mb-3">Postpaid Reading &amp; Daily Billing Register ({{ active.consumer_type }})</h3>
+  <table class="min-w-full divide-y divide-slate-200 text-xs">
+    <thead class="bg-slate-50 uppercase text-slate-500">
+      <tr>
+        <th class="px-3 py-2 text-left">Date</th>
+        <th class="px-3 py-2 text-left">Status &amp; Assessment Tier</th>
+        <th class="px-3 py-2 text-right">Prev &rarr; Curr</th>
+        <th class="px-3 py-2 text-right">Units</th>
+        <th class="px-3 py-2 text-right">Energy</th>
+        <th class="px-3 py-2 text-right">Fixed</th>
+        <th class="px-3 py-2 text-right">Demand</th>
+        <th class="px-3 py-2 text-right">Duty</th>
+        <th class="px-3 py-2 text-right">Total Bill</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for b in postpaid_bills %}
+        <tr>
+          <td class="px-3 py-2 font-semibold">{{ b.reading_date }}</td>
+          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">{{ b.meter_status }}</span> · {{ b.assessment_tier }}</td>
+          <td class="px-3 py-2 text-right">{{ b.previous_reading|floatformat:2 }} &rarr; {{ b.current_reading|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-right font-bold">{{ b.units_billed|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-right">Rs. {{ b.energy_charge|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-right">Rs. {{ b.fixed_charge|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-right">Rs. {{ b.demand_charge|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-right">Rs. {{ b.duty|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-right font-bold text-indigo-700">Rs. {{ b.total_amount|floatformat:2 }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="9" class="px-3 py-4 text-center text-slate-500">No postpaid reading entries yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if active.billing_mode == 'PREPAID' and prepaid_readings %}
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm overflow-x-auto">
+  <h3 class="text-sm font-bold text-slate-900 mb-3">Prepaid Daily DCC Readings</h3>
+  <table class="min-w-full divide-y divide-slate-200 text-xs">
+    <thead class="bg-slate-50 uppercase text-slate-500">
+      <tr>
+        <th class="px-3 py-2 text-left">Date</th>
+        <th class="px-3 py-2 text-right">Units</th>
+        <th class="px-3 py-2 text-right">ToD Adj</th>
+        <th class="px-3 py-2 text-right">Deducted</th>
+        <th class="px-3 py-2 text-right">Wallet After</th>
+        <th class="px-3 py-2 text-left">Remarks</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for r in prepaid_readings %}
+        <tr>
+          <td class="px-3 py-2 font-semibold">{{ r.reading_date }}</td>
+          <td class="px-3 py-2 text-right font-bold">{{ r.total_units }}</td>
+          <td class="px-3 py-2 text-right">{{ r.tod_adj|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-right font-bold">Rs. {{ r.total_deducted|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-right font-bold">Rs. {{ r.wallet_after|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-slate-600">{{ r.remarks }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function syncReadingForm() {
+  const avail = document.getElementById('reading-avail-select')?.value || 'yes';
+  const status = document.getElementById('meter-status-select')?.value || 'OK';
+  const mode = document.getElementById('entry-mode-select')?.value || 'CUMULATIVE';
+  const solarSrc = document.getElementById('solar-src-select')?.value || 'INTERVAL';
+
+  const noncom = document.getElementById('noncom-banner');
+  const defBox = document.getElementById('defective-box');
+  const cumBox = document.getElementById('cumulative-box');
+  const todBox = document.getElementById('tod-box');
+  const solarBox = document.getElementById('solar-box');
+
+  if (noncom) noncom.classList.toggle('hidden', avail !== 'no');
+  if (defBox) defBox.classList.toggle('hidden', avail === 'no' || status !== 'DEFECTIVE');
+
+  const showNormal = avail === 'yes' && status !== 'DEFECTIVE';
+  if (solarBox) {
+    solarBox.classList.toggle('hidden', mode !== 'SOLAR_NET_METER' || avail === 'no');
+    const intF = document.getElementById('solar-interval-fields');
+    const cumF = document.getElementById('solar-cum-fields');
+    if (intF && cumF) {
+      intF.classList.toggle('hidden', solarSrc !== 'INTERVAL');
+      cumF.classList.toggle('hidden', solarSrc !== 'CUMULATIVE_DELTA');
+    }
+  }
+  if (cumBox) {
+    const hideCum = !(showNormal && mode === 'CUMULATIVE');
+    cumBox.classList.toggle('hidden', hideCum);
+    cumBox.querySelectorAll('input').forEach(el => { el.disabled = hideCum; });
+  }
+  if (todBox) {
+    const hideTod = !(showNormal && mode === 'TOD');
+    todBox.classList.toggle('hidden', hideTod);
+    todBox.querySelectorAll('input').forEach(el => { el.disabled = hideTod; });
+  }
+}
+document.addEventListener('DOMContentLoaded', syncReadingForm);
+</script>
+{% endblock %}

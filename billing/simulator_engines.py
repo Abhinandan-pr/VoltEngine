@@ -479,3 +479,124 @@ def compute_prepaid_monthly_settlement(
         "status": status,
         "next_billing_month": consumer.current_billing_month,
     }
+
+
+def assess_defective_daily_units(
+    *,
+    days_in_month: int = 30,
+    billing_days: int = 1,
+    six_month_total_units: Optional[float] = None,
+    prev_month_units: Optional[float] = None,
+    annual_reference_units: Optional[float] = None,
+) -> Dict[str, Any]:
+    """3-tier defective meter assessment fallback for Prepaid and Postpaid consumers.
+
+    1. Default: 6-month average -> (six_month_total_units / 6) / days_in_month * billing_days
+    2. Fallback if 6-month avg unavailable: previous month reading -> prev_month_units / days_in_month * billing_days
+    3. Fallback if both unavailable: divide by 12 and multiply -> (annual_reference_units / 12) / days_in_month * billing_days
+    """
+    if days_in_month <= 0 or billing_days <= 0:
+        raise ValueError("days_in_month and billing_days must be positive.")
+
+    def _valid_pos(val: Optional[float]) -> Optional[float]:
+        if val is None:
+            return None
+        f = float(val)
+        if not math.isfinite(f) or f < 0:
+            raise ValueError("Assessment reading values must be non-negative and finite.")
+        return f if f > 0 else None
+
+    s6 = _valid_pos(six_month_total_units)
+    pm = _valid_pos(prev_month_units)
+    ann = _valid_pos(annual_reference_units)
+
+    if s6 is not None:
+        monthly_avg = s6 / 6.0
+        daily_avg = monthly_avg / days_in_month
+        units = round(daily_avg * billing_days, 2)
+        return {
+            "units": units,
+            "daily_average": round(daily_avg, 4),
+            "monthly_average": round(monthly_avg, 2),
+            "tier": "Tier 1: 6-Month Average",
+        }
+    if pm is not None:
+        daily_avg = pm / days_in_month
+        units = round(daily_avg * billing_days, 2)
+        return {
+            "units": units,
+            "daily_average": round(daily_avg, 4),
+            "monthly_average": round(pm, 2),
+            "tier": "Tier 2: Previous Month Consumption",
+        }
+    if ann is not None:
+        monthly_avg = ann / 12.0
+        daily_avg = monthly_avg / days_in_month
+        units = round(daily_avg * billing_days, 2)
+        return {
+            "units": units,
+            "daily_average": round(daily_avg, 4),
+            "monthly_average": round(monthly_avg, 2),
+            "tier": "Tier 3: 12-Month Divisor Fallback (÷ 12)",
+        }
+
+    raise ValueError(
+        "Defective meter assessment requires 6-month total, previous month units, "
+        "or a 12-month reference reading."
+    )
+
+
+def compute_postpaid_daily_bill(
+    *,
+    consumer_type: str,
+    load_kw: float,
+    tariff: Dict[str, Any],
+    units: float,
+    max_demand_kw: float,
+    reading_date: str,
+    billing_days: int = 1,
+) -> Dict[str, Any]:
+    """Calculate daily/period postpaid billing for ST (HT/Demand) and Non-ST (LT) consumers."""
+    units = float(units)
+    max_demand_kw = float(max_demand_kw)
+    if not math.isfinite(units) or units < 0:
+        raise ValueError("Units must be a non-negative finite number.")
+    if not math.isfinite(max_demand_kw) or max_demand_kw < 0:
+        raise ValueError("Max demand must be a non-negative finite number.")
+
+    dt = datetime.strptime(str(reading_date), "%Y-%m-%d")
+    days_in_month = calendar.monthrange(dt.year, dt.month)[1]
+
+    gross_ec, slab_breakup = SlabEngine.calculate_energy_charge_with_breakdown(
+        units, tariff["slabs"]
+    )
+    subsidy = min(gross_ec, units * tariff.get("subsidy_rate", 0.0))
+    net_ec = max(0.0, gross_ec - subsidy)
+    fc = (tariff["fixed_charge"] / days_in_month) * billing_days
+
+    demand_charge = 0.0
+    billing_demand_kw = max_demand_kw
+    if consumer_type.upper() == "ST":
+        # ST / Demand-based tariff uses 75% contract demand floor
+        billing_demand_kw = max(max_demand_kw, 0.75 * float(load_kw))
+        demand_charge = (billing_demand_kw * tariff.get("demand_rate", 0.0) / days_in_month) * billing_days
+    elif max_demand_kw > float(load_kw):
+        excess_kw = max_demand_kw - float(load_kw)
+        demand_charge = (excess_kw * tariff.get("demand_rate", 0.0) * 1.5 / days_in_month) * billing_days
+
+    duty = (net_ec + fc) * tariff.get("duty_rate", 0.0)
+    total_bill = round(net_ec + fc + demand_charge + duty, 2)
+
+    return {
+        "units": round(units, 2),
+        "gross_ec": round(gross_ec, 2),
+        "subsidy": round(subsidy, 2),
+        "net_ec": round(net_ec, 2),
+        "fixed_charge": round(fc, 2),
+        "demand_charge": round(demand_charge, 2),
+        "billing_demand_kw": round(billing_demand_kw, 2),
+        "duty": round(duty, 2),
+        "total_amount": total_bill,
+        "slab_breakup": slab_breakup,
+        "days_in_month": days_in_month,
+    }

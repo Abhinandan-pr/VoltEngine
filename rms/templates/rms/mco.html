@@ -1,0 +1,209 @@
+{% extends "rms/base.html" %}
+
+{% block title %}MCO &amp; Conversions · VoltEngine RMS{% endblock %}
+{% block page_title %}Meter Change Order (MCO) &amp; Conversions{% endblock %}
+{% block page_subtitle %}MC Data Entry for Postpaid-to-Prepaid Migration, Solar Net-Meter Conversion, and Meter Replacement{% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+  <div class="border-b border-slate-200 px-6 flex flex-wrap gap-6 text-sm font-semibold">
+    <a href="?tab=p2p" class="py-3.5 border-b-2 {% if mco_tab == 'p2p' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      1. Postpaid &rarr; Prepaid MCO (MC Data)
+    </a>
+    <a href="?tab=netmeter" class="py-3.5 border-b-2 {% if mco_tab == 'netmeter' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      2. Solar Net-Meter Conversion
+    </a>
+    <a href="?tab=replace" class="py-3.5 border-b-2 {% if mco_tab == 'replace' %}border-indigo-600 text-indigo-600{% else %}border-transparent text-slate-500 hover:text-slate-800{% endif %}">
+      3. Meter Replacement MCO
+    </a>
+  </div>
+
+  <div class="p-6">
+    {% if mco_tab == 'p2p' %}
+      {% if postpaid_consumers %}
+        <form method="post" action="{% url 'rms:mco_p2p' %}" class="space-y-5 text-sm">
+          {% csrf_token %}
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Postpaid Consumer</label>
+              <select name="consumer_id" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold">
+                {% for c in postpaid_consumers %}
+                  <option value="{{ c.consumer_id }}" {% if active and active.consumer_id == c.consumer_id %}selected{% endif %}>
+                    {{ c.consumer_id }} · {{ c.name }} (Mtr: {{ c.meter_number }}, Arr: Rs.{{ c.arrear_balance }})
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">MCO Date</label>
+              <input type="date" name="mco_date" value="{{ today_str }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Old Meter Serial No.</label>
+              <input type="text" name="old_meter_number" value="{{ active.meter_number|default:'MTR-OLD-01' }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Prev Billed Reading (kWh)</label>
+              <input type="number" step="0.1" min="0" name="prev_billed_reading" value="{{ active.current_reading|default:400 }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Final Reading at MCO (kWh)</label>
+              <input type="number" step="0.1" min="0" name="old_final_reading" value="{{ active.current_reading|default:400|add:45 }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Arrear at MCO Time (Rs.)</label>
+              <input type="number" step="0.01" min="0" name="arrear_at_mco" value="{{ active.arrear_balance|default:0 }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Security Deposit (Rs.)</label>
+              <input type="number" step="0.01" min="0" name="security_deposit" value="{{ active.security_deposit|default:1000 }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">New Smart Meter Serial</label>
+              <input type="text" name="new_meter_number" value="SM-PRE-9001" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">New Meter Initial Reading</label>
+              <input type="number" step="0.1" min="0" name="new_initial_reading" value="0.0" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Arrear Recovery Days</label>
+              <input type="number" min="1" name="recovery_days" value="365" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Unpaid Bill DPS Principal (opt)</label>
+              <input type="number" step="0.01" min="0" name="dps_principal" value="0.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Unpaid Bill Due Date (opt)</label>
+              <input type="date" name="prior_due_date" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <button type="submit" class="px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+            Execute MCO &amp; Start Smart Prepaid
+          </button>
+        </form>
+      {% else %}
+        <p class="text-sm text-slate-500">No Postpaid consumers available for Postpaid-to-Prepaid MCO. Register a Postpaid consumer or load Demo Portfolio.</p>
+      {% endif %}
+
+    {% elif mco_tab == 'netmeter' %}
+      {% if non_solar_consumers %}
+        <form method="post" action="{% url 'rms:mco_net_meter' %}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+          {% csrf_token %}
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Consumer Master Account</label>
+            <select name="consumer_id" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold">
+              {% for c in non_solar_consumers %}
+                <option value="{{ c.consumer_id }}">{{ c.consumer_id }} · {{ c.name }} ({{ c.billing_mode }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">MCO / Commissioning Date</label>
+            <input type="date" name="mco_date" value="{{ today_str }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Bidirectional Net-Meter Serial</label>
+            <input type="text" name="new_meter_number" value="SM-NET-5001" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Solar Plant Capacity (kW)</label>
+            <input type="number" step="0.5" min="0.5" name="solar_capacity_kw" value="5.0" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Initial Import Register (kWh)</label>
+            <input type="number" step="0.1" min="0" name="initial_import_cumulative" value="0.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Initial Export Register (kWh)</label>
+            <input type="number" step="0.1" min="0" name="initial_export_cumulative" value="0.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div class="sm:col-span-2 lg:col-span-3">
+            <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">
+              Enable Solar Net-Metering on Consumer
+            </button>
+          </div>
+        </form>
+      {% else %}
+        <p class="text-sm text-slate-500">All current consumers already have Solar Net-Metering enabled.</p>
+      {% endif %}
+
+    {% elif mco_tab == 'replace' %}
+      {% if consumers %}
+        <form method="post" action="{% url 'rms:mco_replace' %}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+          {% csrf_token %}
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Consumer</label>
+            <select name="consumer_id" class="w-full rounded-xl border border-slate-300 px-3 py-2 font-semibold">
+              {% for c in consumers %}
+                <option value="{{ c.consumer_id }}">{{ c.consumer_id }} · {{ c.meter_number }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">MCO Date</label>
+            <input type="date" name="mco_date" value="{{ today_str }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Old Meter Final Reading</label>
+            <input type="number" step="0.1" min="0" name="old_final_reading" value="500.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">New Meter Serial</label>
+            <input type="text" name="new_meter_number" value="MTR-REPL-101" required class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">New Meter Initial Reading</label>
+            <input type="number" step="0.1" min="0" name="new_initial_reading" value="0.0" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Reason</label>
+            <input type="text" name="remarks" value="Defective meter replacement" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+          </div>
+          <div class="sm:col-span-2 lg:col-span-3">
+            <button type="submit" class="px-6 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold transition">
+              Record Meter Replacement MCO
+            </button>
+          </div>
+        </form>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<!-- MCO Audit History -->
+<div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm overflow-x-auto">
+  <h2 class="text-sm font-bold text-slate-900 mb-3">Executed Meter Change Orders (MCO Register)</h2>
+  <table class="min-w-full divide-y divide-slate-200 text-xs">
+    <thead class="bg-slate-50 uppercase text-slate-500">
+      <tr>
+        <th class="px-3 py-2 text-left">MCO ID</th>
+        <th class="px-3 py-2 text-left">Consumer</th>
+        <th class="px-3 py-2 text-left">Type</th>
+        <th class="px-3 py-2 text-left">Date</th>
+        <th class="px-3 py-2 text-left">Old &rarr; New Meter</th>
+        <th class="px-3 py-2 text-right">Final Read</th>
+        <th class="px-3 py-2 text-right">Arrear at MCO</th>
+        <th class="px-3 py-2 text-left">Summary</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for e in mco_events %}
+        <tr>
+          <td class="px-3 py-2 font-mono font-bold">{{ e.mco_id }}</td>
+          <td class="px-3 py-2 font-semibold">{{ e.consumer_id }}</td>
+          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">{{ e.mco_type }}</span></td>
+          <td class="px-3 py-2">{{ e.mco_date }}</td>
+          <td class="px-3 py-2 font-mono">{{ e.old_meter_number }} &rarr; {{ e.new_meter_number }}</td>
+          <td class="px-3 py-2 text-right">{{ e.old_final_reading|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-right">Rs. {{ e.arrear_at_mco|floatformat:2 }}</td>
+          <td class="px-3 py-2 text-slate-600">{{ e.remarks }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="px-3 py-4 text-center text-slate-500">No MCO records executed yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

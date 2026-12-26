@@ -20,7 +20,9 @@ from billing.simulator_engines import (
     LFDHEngine,
     MeterAssessmentEngine,
 )
+from rms import rms_engine_bridge as rms_bridge
 from rms import storage
+from rms.models import RMSConsumerAccount
 
 
 def _parse_date(val: str) -> date:
@@ -50,20 +52,294 @@ def toggle_mode(request: HttpRequest) -> HttpResponse:
 @require_GET
 def overview(request: HttpRequest) -> HttpResponse:
     data = storage.get_overview_data(request)
-    return render(request, "rms/overview.html", {"nav": "overview", **data})
+    rms_consumers = rms_bridge.list_rms_consumers(request)
+    return render(
+        request,
+        "rms/overview.html",
+        {
+            "nav": "overview",
+            **data,
+            "rms_total": len(rms_consumers),
+            "postpaid_count": sum(1 for c in rms_consumers if c["billing_mode"] == "POSTPAID"),
+            "st_count": sum(1 for c in rms_consumers if c["consumer_type"] == "ST"),
+        },
+    )
 
 
 @require_POST
 def seed_demo(request: HttpRequest) -> HttpResponse:
-    res = storage.seed_demo(request)
-    if res["solar_created"] or res["prepaid_created"]:
+    res = rms_bridge.seed_full_rms_demo(request)
+    if res["solar_created"] or res["prepaid_created"] or res.get("rms_created"):
         messages.success(
             request,
-            "Demo portfolio loaded: SOL-100245 (SolarNet 360) and PRE-KNO-001 (Prepaid ToD).",
+            "Demo RMS portfolio loaded: C-POST-101 (Postpaid Non-ST), C-ST-202 (Postpaid ST), "
+            "PRE-KNO-001 (Prepaid), and SOL-100245 (Solar Net-Meter).",
         )
     else:
-        messages.info(request, "Demo consumers SOL-100245 and PRE-KNO-001 are already present.")
+        messages.info(request, "Demo RMS portfolio is already loaded.")
     return redirect(request.POST.get("next") or reverse("rms:overview"))
+
+
+# =====================================================================
+# UNIFIED RMS CONSUMER MASTER, READING ENTRY & MCO
+# =====================================================================
+
+
+@require_GET
+def consumers_master(request: HttpRequest) -> HttpResponse:
+    billing_mode = request.GET.get("billing_mode", "")
+    consumer_type = request.GET.get("consumer_type", "")
+    solar_only = request.GET.get("solar_only") == "1"
+    consumers = rms_bridge.list_rms_consumers(
+        request,
+        billing_mode=billing_mode,
+        consumer_type=consumer_type,
+        solar_only=solar_only,
+    )
+    return render(
+        request,
+        "rms/consumers.html",
+        {
+            "nav": "consumers",
+            "consumers": consumers,
+            "tariffs": storage.list_tariffs(request),
+            "filter_mode": billing_mode,
+            "filter_type": consumer_type,
+            "filter_solar": solar_only,
+        },
+    )
+
+
+@require_POST
+def consumer_register(request: HttpRequest) -> HttpResponse:
+    cid = request.POST.get("consumer_id", "").strip()
+    try:
+        s6 = request.POST.get("six_month_total_units", "").strip()
+        pm = request.POST.get("prev_month_units", "").strip()
+        ann = request.POST.get("annual_reference_units", "").strip()
+        rms_bridge.register_rms_consumer(
+            request,
+            consumer_id=cid,
+            name=request.POST.get("name", cid),
+            address=request.POST.get("address", "Patna, Bihar"),
+            tariff_category=request.POST.get("tariff_category", "DS-II"),
+            billing_mode=request.POST.get("billing_mode", "POSTPAID"),
+            consumer_type=request.POST.get("consumer_type", "NON_ST"),
+            has_solar_net_meter=request.POST.get("has_solar_net_meter") == "on",
+            meter_number=request.POST.get("meter_number", f"MTR-{cid}"),
+            sanctioned_load_kw=_safe_float(request.POST.get("sanctioned_load_kw"), 2.0),
+            solar_capacity_kw=_safe_float(request.POST.get("solar_capacity_kw"), 0.0),
+            current_reading=_safe_float(request.POST.get("current_reading"), 0.0),
+            arrear_balance=_safe_float(request.POST.get("arrear_balance"), 0.0),
+            wallet_balance=_safe_float(request.POST.get("wallet_balance"), 0.0),
+            security_deposit=_safe_float(request.POST.get("security_deposit"), 0.0),
+            current_billing_month=request.POST.get("current_billing_month", "2026-12").strip(),
+            six_month_total_units=float(s6) if s6 else None,
+            prev_month_units=float(pm) if pm else None,
+            annual_reference_units=float(ann) if ann else None,
+        )
+        messages.success(request, f"Consumer {cid} saved in Consumer Master.")
+    except (ValueError, TypeError) as exc:
+        messages.error(request, str(exc))
+    return redirect("rms:consumers")
+
+
+@require_GET
+def reading_entry_view(request: HttpRequest) -> HttpResponse:
+    consumers = rms_bridge.list_rms_consumers(request)
+    selected_id = request.GET.get("consumer")
+    active = next((c for c in consumers if c["consumer_id"] == selected_id), None)
+    if active is None and consumers:
+        active = consumers[0]
+
+    context: Dict[str, Any] = {
+        "nav": "readings",
+        "consumers": consumers,
+        "active": active,
+        "today_str": date.today().isoformat(),
+    }
+    if active:
+        cid = active["consumer_id"]
+        context["postpaid_bills"] = rms_bridge.list_postpaid_bills(request, cid)
+        if active["billing_mode"] == "PREPAID":
+            pw = storage.get_prepaid_workspace(request, cid)
+            context["prepaid_readings"] = pw.get("readings", [])
+        if active["has_solar_net_meter"]:
+            sw = storage.get_solar_workspace(request, cid)
+            context["solar_records"] = sw.get("energy_records", [])
+            context["solar_bills"] = sw.get("daily_bills", [])
+    return render(request, "rms/readings.html", context)
+
+
+@require_POST
+def reading_entry_submit(request: HttpRequest) -> HttpResponse:
+    cid = request.POST.get("consumer_id", "").strip()
+    try:
+        s6 = request.POST.get("six_month_total_units", "").strip()
+        pm = request.POST.get("prev_month_units", "").strip()
+        ann = request.POST.get("annual_reference_units", "").strip()
+        curr_r = request.POST.get("current_reading", "").strip()
+        sol_gen = request.POST.get("solar_generation_kwh", "").strip()
+
+        out = rms_bridge.process_unified_reading(
+            request,
+            consumer_id=cid,
+            reading_date=request.POST.get("reading_date", date.today().isoformat()),
+            billing_days=int(_safe_float(request.POST.get("billing_days"), 1)),
+            reading_available=request.POST.get("reading_available", "yes") == "yes",
+            meter_status=request.POST.get("meter_status", "OK"),
+            entry_mode=request.POST.get("entry_mode", "CUMULATIVE"),
+            current_reading=float(curr_r) if curr_r else None,
+            units_normal=_safe_float(request.POST.get("units_normal"), 0.0),
+            units_offpeak=_safe_float(request.POST.get("units_offpeak"), 0.0),
+            units_peak=_safe_float(request.POST.get("units_peak"), 0.0),
+            max_demand_kw=_safe_float(request.POST.get("max_demand_kw"), 0.0),
+            six_month_total_units=float(s6) if s6 else None,
+            prev_month_units=float(pm) if pm else None,
+            annual_reference_units=float(ann) if ann else None,
+            solar_source_type=request.POST.get("solar_source_type", "INTERVAL"),
+            daily_import_kwh=_safe_float(request.POST.get("daily_import_kwh"), 0.0),
+            daily_export_kwh=_safe_float(request.POST.get("daily_export_kwh"), 0.0),
+            import_cumulative_kwh=_safe_float(request.POST.get("import_cumulative_kwh"), 0.0),
+            export_cumulative_kwh=_safe_float(request.POST.get("export_cumulative_kwh"), 0.0),
+            solar_generation_kwh=float(sol_gen) if sol_gen and float(sol_gen) > 0 else None,
+        )
+        flow = out["flow"]
+        if flow == "POSTPAID":
+            b = out["bill"]
+            messages.success(
+                request,
+                f"Postpaid bill posted ({b['assessment_tier']}): {b['units_billed']} kWh | "
+                f"Bill Rs. {b['total_amount']:.2f} (Demand Rs. {b['demand_charge']:.2f})",
+            )
+        elif flow == "PREPAID_NON_COM":
+            l = out["log"]
+            messages.warning(
+                request,
+                f"Prepaid Non-Com processed (reading unavailable, same reading retained): "
+                f"Deducted Rs. {l['Total Deducted']:.2f} | Wallet Rs. {l['Wallet']:.2f}",
+            )
+        elif flow == "PREPAID_DEFECTIVE":
+            a = out["assessment"]
+            l = out["log"]
+            messages.warning(
+                request,
+                f"Prepaid Defective Assessed ({a['tier']}): {a['units']} kWh | "
+                f"Deducted Rs. {l['Total Deducted']:.2f} | Wallet Rs. {l['Wallet']:.2f}",
+            )
+        elif flow == "PREPAID_OK":
+            l = out["log"]
+            messages.success(
+                request,
+                f"Prepaid DCC posted: {l['Total Units']} kWh | Deducted Rs. {l['Total Deducted']:.2f} | "
+                f"Wallet Rs. {l['Wallet']:.2f}",
+            )
+        elif flow == "SOLAR_NET_METER":
+            if out["status"] == "POSTED":
+                b = out["daily_bill"]
+                messages.success(
+                    request,
+                    f"Solar Net-Meter posted: Net {b['daily_net_kwh']:+.2f} kWh | "
+                    f"Closing Credit {b['closing_credit_kwh']:.2f} kWh",
+                )
+            else:
+                messages.warning(request, f"Solar MDM status: {out.get('reason') or out['status']}")
+    except (ValueError, TypeError) as exc:
+        messages.error(request, str(exc))
+    return redirect(f"{reverse('rms:readings')}?consumer={cid}")
+
+
+@require_GET
+def mco_view(request: HttpRequest) -> HttpResponse:
+    consumers = rms_bridge.list_rms_consumers(request)
+    mco_tab = request.GET.get("tab", "p2p")
+    selected_id = request.GET.get("consumer")
+    active = next((c for c in consumers if c["consumer_id"] == selected_id), None)
+    if active is None and consumers:
+        active = consumers[0]
+    return render(
+        request,
+        "rms/mco.html",
+        {
+            "nav": "mco",
+            "mco_tab": mco_tab,
+            "consumers": consumers,
+            "postpaid_consumers": [c for c in consumers if c["billing_mode"] == "POSTPAID"],
+            "non_solar_consumers": [c for c in consumers if not c["has_solar_net_meter"]],
+            "active": active,
+            "mco_events": rms_bridge.list_mco_events(request),
+            "today_str": date.today().isoformat(),
+        },
+    )
+
+
+@require_POST
+def mco_postpaid_to_prepaid(request: HttpRequest) -> HttpResponse:
+    cid = request.POST.get("consumer_id", "").strip()
+    try:
+        mco_date = _parse_date(request.POST.get("mco_date", date.today().isoformat()))
+        due_str = request.POST.get("prior_due_date", "").strip()
+        evt = rms_bridge.execute_mco_postpaid_to_prepaid(
+            request,
+            consumer_id=cid,
+            mco_date=mco_date,
+            old_meter_number=request.POST.get("old_meter_number", "").strip(),
+            prev_billed_reading=_safe_float(request.POST.get("prev_billed_reading"), 0.0),
+            old_final_reading=_safe_float(request.POST.get("old_final_reading"), 0.0),
+            arrear_at_mco=_safe_float(request.POST.get("arrear_at_mco"), 0.0),
+            security_deposit=_safe_float(request.POST.get("security_deposit"), 0.0),
+            new_meter_number=request.POST.get("new_meter_number", "").strip(),
+            new_initial_reading=_safe_float(request.POST.get("new_initial_reading"), 0.0),
+            dps_principal=_safe_float(request.POST.get("dps_principal"), 0.0),
+            prior_due_date=_parse_date(due_str) if due_str else None,
+            recovery_days=int(_safe_float(request.POST.get("recovery_days"), 365)),
+        )
+        messages.success(request, f"MCO {evt['mco_id']} completed: {cid} converted to PREPAID.")
+        return redirect(f"{reverse('rms:prepaid')}?consumer={cid}&section=profile")
+    except (ValueError, TypeError) as exc:
+        messages.error(request, str(exc))
+        return redirect(f"{reverse('rms:mco')}?tab=p2p")
+
+
+@require_POST
+def mco_net_meter(request: HttpRequest) -> HttpResponse:
+    cid = request.POST.get("consumer_id", "").strip()
+    try:
+        evt = rms_bridge.execute_mco_net_meter_conversion(
+            request,
+            consumer_id=cid,
+            mco_date=request.POST.get("mco_date", date.today().isoformat()),
+            new_meter_number=request.POST.get("new_meter_number", "").strip(),
+            solar_capacity_kw=_safe_float(request.POST.get("solar_capacity_kw"), 5.0),
+            initial_import_cumulative=_safe_float(request.POST.get("initial_import_cumulative"), 0.0),
+            initial_export_cumulative=_safe_float(request.POST.get("initial_export_cumulative"), 0.0),
+            old_final_reading=_safe_float(request.POST.get("old_final_reading"), 0.0),
+        )
+        messages.success(request, f"MCO {evt['mco_id']} completed: Solar Net-Meter enabled on {cid}.")
+        return redirect(f"{reverse('rms:readings')}?consumer={cid}")
+    except (ValueError, TypeError) as exc:
+        messages.error(request, str(exc))
+        return redirect(f"{reverse('rms:mco')}?tab=netmeter")
+
+
+@require_POST
+def mco_replace(request: HttpRequest) -> HttpResponse:
+    cid = request.POST.get("consumer_id", "").strip()
+    try:
+        evt = rms_bridge.execute_mco_meter_replacement(
+            request,
+            consumer_id=cid,
+            mco_date=request.POST.get("mco_date", date.today().isoformat()),
+            old_final_reading=_safe_float(request.POST.get("old_final_reading"), 0.0),
+            new_meter_number=request.POST.get("new_meter_number", "").strip(),
+            new_initial_reading=_safe_float(request.POST.get("new_initial_reading"), 0.0),
+            remarks=request.POST.get("remarks", "Defective / Routine MCO replacement").strip(),
+        )
+        messages.success(request, f"MCO {evt['mco_id']} completed: Meter replaced on {cid}.")
+        return redirect(f"{reverse('rms:mco')}?tab=replace")
+    except (ValueError, TypeError) as exc:
+        messages.error(request, str(exc))
+        return redirect(f"{reverse('rms:mco')}?tab=replace")
 
 
 # =====================================================================
@@ -110,28 +386,26 @@ def grid_onboard_solar(request: HttpRequest) -> HttpResponse:
     try:
         info = storage.fetch_grid_consumer_details(cno)
         solar_id = f"SOL-{info['consumer_no']}"
-        storage.create_solar_consumer(
+        ctype = "ST" if info["category"] == "Industrial" else "NON_ST"
+        rms_bridge.register_rms_consumer(
             request,
             consumer_id=solar_id,
-            meter_number=f"SM-{info['consumer_no']}",
             name=info["name"],
             address=info["address"],
-            solar_connection_flag=True,
             tariff_category=info["mapped_tariff"],
-            solar_commissioning_date="2026-01-01",
-            billing_cycle="2026-12",
+            billing_mode="PREPAID",
+            consumer_type=ctype,
+            has_solar_net_meter=True,
+            meter_number=f"SM-{info['consumer_no']}",
             sanctioned_load_kw=float(info["load_kw"]),
             solar_capacity_kw=round(max(1.0, float(info["load_kw"])), 2),
-            last_import_cumulative_kwh=1000.0,
-            last_export_cumulative_kwh=500.0,
-            energy_credit_balance_kwh=0.0,
-            meter_register_max_kwh=None,
+            current_reading=1000.0,
         )
         messages.success(
             request,
-            f"Onboarded {info['consumer_no']} ({info['name']}) as SolarNet 360 account {solar_id}.",
+            f"Onboarded {info['consumer_no']} ({info['name']}) into Consumer Master as Solar Net-Meter account {solar_id}.",
         )
-        return redirect(f"{reverse('rms:solar')}?consumer={solar_id}")
+        return redirect(f"{reverse('rms:readings')}?consumer={solar_id}")
     except ValueError as exc:
         messages.error(request, str(exc))
         return redirect("rms:grid")
@@ -156,11 +430,28 @@ def grid_onboard_prepaid(request: HttpRequest) -> HttpResponse:
             mig_date=date.today(),
             recovery_days=365,
         )
+        ctype = "ST" if info["category"] == "Industrial" else "NON_ST"
+        rms_bridge._sync_session_from_legacy(request) if storage.get_storage_mode(request) == storage.SESSION_MODE else None
+        if storage.get_storage_mode(request) == storage.DB_MODE:
+            RMSConsumerAccount.objects.filter(consumer_id=cid).delete()
+            rms_bridge.register_rms_consumer(
+                request,
+                consumer_id=cid,
+                name=info["name"],
+                address=info["address"],
+                tariff_category=info["mapped_tariff"],
+                billing_mode="PREPAID",
+                consumer_type=ctype,
+                has_solar_net_meter=False,
+                meter_number=f"SM-{cid}",
+                sanctioned_load_kw=float(info["load_kw"]),
+                current_reading=450.0,
+            )
         messages.success(
             request,
             f"Converted Neon consumer {info['consumer_no']} ({info['name']}) to Smart Prepaid {cid}.",
         )
-        return redirect(f"{reverse('rms:prepaid')}?consumer={cid}&section=profile")
+        return redirect(f"{reverse('rms:readings')}?consumer={cid}")
     except ValueError as exc:
         messages.error(request, str(exc))
         return redirect("rms:grid")

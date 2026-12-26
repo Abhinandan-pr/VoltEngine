@@ -363,3 +363,85 @@ class GridPowerHierarchy(models.Model):
         db_table = "powerhierarchy"
         ordering = ["id"]
 
+
+# =====================================================================
+# UNIFIED RMS CONSUMER MASTER, MCO & POSTPAID/DAILY READING RECORDS
+# =====================================================================
+
+
+class RMSConsumerAccount(models.Model):
+    """Unified Consumer Master for Postpaid, Prepaid, ST/Non-ST, and Solar Net-Meter."""
+
+    consumer_id = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=120)
+    address = models.CharField(max_length=255, default="Patna, Bihar")
+    tariff_category = models.CharField(max_length=32, default="DS-II")
+    billing_mode = models.CharField(max_length=16, default="POSTPAID")  # POSTPAID | PREPAID
+    consumer_type = models.CharField(max_length=16, default="NON_ST")   # NON_ST | ST
+    has_solar_net_meter = models.BooleanField(default=False)
+    meter_number = models.CharField(max_length=64, default="MTR-001")
+    sanctioned_load_kw = models.FloatField(default=2.0)
+    solar_capacity_kw = models.FloatField(default=0.0)
+    current_reading = models.FloatField(default=0.0)
+    arrear_balance = models.FloatField(default=0.0)
+    wallet_balance = models.FloatField(default=0.0)
+    security_deposit = models.FloatField(default=0.0)
+    current_billing_month = models.CharField(max_length=7, default="2026-12")
+    six_month_total_units = models.FloatField(null=True, blank=True)
+    prev_month_units = models.FloatField(null=True, blank=True)
+    annual_reference_units = models.FloatField(null=True, blank=True)
+    status = models.CharField(max_length=24, default="ACTIVE")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.consumer_id} ({self.billing_mode}/{self.consumer_type})"
+
+
+class MCOEventRecord(models.Model):
+    """Meter Change Order (MCO) audit trail for Postpaid->Prepaid, Net-Meter, & Replacement."""
+
+    mco_id = models.CharField(max_length=64, unique=True)
+    consumer_id = models.CharField(max_length=64)
+    mco_type = models.CharField(max_length=32)  # POSTPAID_TO_PREPAID | NET_METER_CONV | METER_REPLACEMENT
+    mco_date = models.CharField(max_length=10)
+    old_meter_number = models.CharField(max_length=64, default="")
+    old_final_reading = models.FloatField(default=0.0)
+    arrear_at_mco = models.FloatField(default=0.0)
+    security_deposit = models.FloatField(default=0.0)
+    new_meter_number = models.CharField(max_length=64, default="")
+    new_initial_reading = models.FloatField(default=0.0)
+    remarks = models.CharField(max_length=255, default="")
+    details = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+
+class PostpaidReadingBillRecord(models.Model):
+    """Daily / Period Reading Entry & Billing log for Postpaid (ST / Non-ST) consumers."""
+
+    consumer_id = models.CharField(max_length=64)
+    reading_date = models.CharField(max_length=10)
+    billing_days = models.IntegerField(default=1)
+    meter_status = models.CharField(max_length=24, default="OK")  # OK | DEFECTIVE
+    assessment_tier = models.CharField(max_length=64, default="Actual Meter Reading")
+    previous_reading = models.FloatField(default=0.0)
+    current_reading = models.FloatField(default=0.0)
+    units_billed = models.FloatField(default=0.0)
+    max_demand_kw = models.FloatField(default=0.0)
+    billing_demand_kw = models.FloatField(default=0.0)
+    energy_charge = models.FloatField(default=0.0)
+    fixed_charge = models.FloatField(default=0.0)
+    demand_charge = models.FloatField(default=0.0)
+    duty = models.FloatField(default=0.0)
+    total_amount = models.FloatField(default=0.0)
+    remarks = models.CharField(max_length=255, default="-")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-reading_date", "-id"]
+

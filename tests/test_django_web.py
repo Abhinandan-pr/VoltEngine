@@ -312,3 +312,191 @@ def test_prepaid_workflow_assessments_tariffs_and_api_guide(django_client):
     pdf_data = b"".join(api_pdf.streaming_content)
     api_pdf.close()
     assert pdf_data.startswith(b"%PDF")
+
+
+def test_defective_three_tier_fallback_logic():
+    from billing.simulator_engines import assess_defective_daily_units
+
+    t1 = assess_defective_daily_units(
+        days_in_month=30,
+        billing_days=1,
+        six_month_total_units=1800.0,
+        prev_month_units=240.0,
+        annual_reference_units=3600.0,
+    )
+    assert t1["tier"].startswith("Tier 1")
+    assert t1["units"] == 10.0
+
+    t2 = assess_defective_daily_units(
+        days_in_month=30,
+        billing_days=1,
+        six_month_total_units=None,
+        prev_month_units=240.0,
+        annual_reference_units=3600.0,
+    )
+    assert t2["tier"].startswith("Tier 2")
+    assert t2["units"] == 8.0
+
+    t3 = assess_defective_daily_units(
+        days_in_month=30,
+        billing_days=2,
+        six_month_total_units=None,
+        prev_month_units=None,
+        annual_reference_units=3600.0,
+    )
+    assert t3["tier"].startswith("Tier 3")
+    assert t3["units"] == 20.0
+
+
+def test_rms_consumer_master_reading_entry_and_mco_session_and_db(django_client):
+    from rms.models import MCOEventRecord, PostpaidReadingBillRecord, RMSConsumerAccount
+
+    for mode in ("session", "db"):
+        django_client.post("/mode/toggle/", {"mode": mode, "next": "/consumers/"})
+
+        # 1. Register Postpaid Non-ST & Postpaid ST consumers
+        r1 = django_client.post(
+            "/consumers/register/",
+            {
+                "consumer_id": f"POST-{mode}-1",
+                "name": "Postpaid Non-ST",
+                "tariff_category": "DS-II",
+                "billing_mode": "POSTPAID",
+                "consumer_type": "NON_ST",
+                "meter_number": "MTR-100",
+                "sanctioned_load_kw": "2.0",
+                "current_reading": "400.0",
+                "arrear_balance": "500.0",
+                "security_deposit": "1000.0",
+                "six_month_total_units": "1800.0",
+            },
+            follow=True,
+        )
+        assert r1.status_code == 200
+
+        r2 = django_client.post(
+            "/consumers/register/",
+            {
+                "consumer_id": f"ST-{mode}-1",
+                "name": "ST Industrial",
+                "tariff_category": "LTIS-I",
+                "billing_mode": "POSTPAID",
+                "consumer_type": "ST",
+                "meter_number": "MTR-ST-1",
+                "sanctioned_load_kw": "20.0",
+                "current_reading": "1000.0",
+            },
+            follow=True,
+        )
+        assert r2.status_code == 200
+
+        # 2. Postpaid ST reading entry (actual reading -> 75% of 20 kW = 15 kW billing demand)
+        st_read = django_client.post(
+            "/readings/submit/",
+            {
+                "consumer_id": f"ST-{mode}-1",
+                "reading_date": "2026-12-05",
+                "billing_days": "1",
+                "meter_status": "OK",
+                "entry_mode": "CUMULATIVE",
+                "current_reading": "1050.0",
+                "max_demand_kw": "10.0",
+            },
+            follow=True,
+        )
+        assert st_read.status_code == 200
+        assert b"1000.00" in st_read.content and b"1050.00" in st_read.content
+
+        # 3. Postpaid Defective reading entry (uses Tier 1: 6-month avg 1800/6/31)
+        def_read = django_client.post(
+            "/readings/submit/",
+            {
+                "consumer_id": f"POST-{mode}-1",
+                "reading_date": "2026-12-05",
+                "billing_days": "1",
+                "meter_status": "DEFECTIVE",
+                "max_demand_kw": "2.0",
+            },
+            follow=True,
+        )
+        assert def_read.status_code == 200
+        assert b"Tier 1: 6-Month Average" in def_read.content
+
+        # 4. MCO: Postpaid -> Prepaid (MC Data screen)
+        mco_p2p = django_client.post(
+            "/mco/postpaid-to-prepaid/",
+            {
+                "consumer_id": f"POST-{mode}-1",
+                "mco_date": "2026-12-06",
+                "old_meter_number": "MTR-100",
+                "prev_billed_reading": "400.0",
+                "old_final_reading": "450.0",
+                "arrear_at_mco": "500.0",
+                "security_deposit": "1000.0",
+                "new_meter_number": "SM-PRE-100",
+                "new_initial_reading": "0.0",
+                "recovery_days": "365",
+            },
+            follow=True,
+        )
+        assert mco_p2p.status_code == 200
+        assert b"PREPAID" in mco_p2p.content or b"converted to PREPAID" in mco_p2p.content
+
+        # 5. Prepaid Reading Entry with Reading Available = NO (Non-Com keeps same reading)
+        noncom_read = django_client.post(
+            "/readings/submit/",
+            {
+                "consumer_id": f"POST-{mode}-1",
+                "reading_date": "2026-12-07",
+                "reading_available": "no",
+                "meter_status": "OK",
+                "entry_mode": "CUMULATIVE",
+                "max_demand_kw": "2.0",
+            },
+            follow=True,
+        )
+        assert noncom_read.status_code == 200
+        assert b"Non-Com" in noncom_read.content
+
+        # 6. MCO: Enable Solar Net-Metering on consumer & submit solar reading via Reading Entry
+        mco_net = django_client.post(
+            "/mco/net-meter/",
+            {
+                "consumer_id": f"POST-{mode}-1",
+                "mco_date": "2026-12-08",
+                "new_meter_number": "SM-NET-100",
+                "solar_capacity_kw": "5.0",
+                "initial_import_cumulative": "0.0",
+                "initial_export_cumulative": "0.0",
+            },
+            follow=True,
+        )
+        assert mco_net.status_code == 200
+
+        sol_read = django_client.post(
+            "/readings/submit/",
+            {
+                "consumer_id": f"POST-{mode}-1",
+                "reading_date": "2026-12-09",
+                "reading_available": "yes",
+                "meter_status": "OK",
+                "entry_mode": "SOLAR_NET_METER",
+                "solar_source_type": "INTERVAL",
+                "daily_import_kwh": "10.0",
+                "daily_export_kwh": "16.0",
+                "max_demand_kw": "2.0",
+            },
+            follow=True,
+        )
+        assert sol_read.status_code == 200
+        assert b"6.00 kWh" in sol_read.content
+
+        if mode == "session":
+            # Verify Session Mode made zero writes to RMS DB tables
+            assert RMSConsumerAccount.objects.count() == 0
+            assert MCOEventRecord.objects.count() == 0
+            assert PostpaidReadingBillRecord.objects.count() == 0
+        else:
+            assert RMSConsumerAccount.objects.filter(consumer_id="POST-db-1", has_solar_net_meter=True).exists()
+            assert MCOEventRecord.objects.filter(consumer_id="POST-db-1").count() == 2
+            assert PostpaidReadingBillRecord.objects.filter(consumer_id="ST-db-1").count() == 1

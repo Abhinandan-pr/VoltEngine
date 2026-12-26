@@ -8,24 +8,24 @@
 <!-- Top Metrics -->
 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
   <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">SolarNet 360 Consumers</div>
-    <div class="mt-2 text-3xl font-extrabold text-slate-900">{{ solar_count }}</div>
-    <div class="mt-1 text-xs text-emerald-600 font-medium">Total Credit Bank: {{ total_solar_credit }} kWh</div>
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">RMS Consumer Master</div>
+    <div class="mt-2 text-3xl font-extrabold text-slate-900">{{ rms_total }}</div>
+    <div class="mt-1 text-xs text-slate-600 font-medium">Postpaid: {{ postpaid_count }} · ST: {{ st_count }} · Solar: {{ solar_count }}</div>
   </div>
   <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Prepaid Consumers</div>
-    <div class="mt-2 text-3xl font-extrabold text-slate-900">{{ prepaid_count }}</div>
-    <div class="mt-1 text-xs text-indigo-600 font-medium">Aggregate Wallet: Rs. {{ total_prepaid_wallet|floatformat:2 }}</div>
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Solar Net-Meter Credit</div>
+    <div class="mt-2 text-3xl font-extrabold text-emerald-700">{{ total_solar_credit }} <span class="text-sm font-semibold">kWh</span></div>
+    <div class="mt-1 text-xs text-slate-500">{{ solar_count }} active net-meter consumers</div>
   </div>
   <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Tariff Masters</div>
-    <div class="mt-2 text-3xl font-extrabold text-slate-900">{{ tariff_count }}</div>
-    <div class="mt-1 text-xs text-slate-500">DS-II Rural &amp; NDS-I Urban</div>
+    <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">Prepaid Wallet Pool</div>
+    <div class="mt-2 text-3xl font-extrabold text-indigo-700">Rs. {{ total_prepaid_wallet|floatformat:2 }}</div>
+    <div class="mt-1 text-xs text-slate-500">{{ prepaid_count }} smart prepaid accounts</div>
   </div>
   <div class="bg-gradient-to-br from-indigo-600 to-slate-900 rounded-2xl p-5 text-white shadow-sm flex flex-col justify-between">
     <div>
       <div class="text-xs font-semibold uppercase tracking-wider text-indigo-200">Quick Product Demo</div>
-      <div class="mt-1 text-sm text-slate-100">Populate sample Bihar solar &amp; prepaid consumers in one click.</div>
+      <div class="mt-1 text-sm text-slate-100">Populate Postpaid (ST &amp; Non-ST), Prepaid, and Solar Net-Meter accounts.</div>
     </div>
     <form method="post" action="{% url 'rms:seed_demo' %}" class="mt-3">
       {% csrf_token %}
@@ -40,40 +40,40 @@
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
   <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
     <div>
-      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">BERC 2018 Two-Layer Engine</span>
-      <h2 class="mt-3 text-lg font-bold text-slate-900">SolarNet 360</h2>
+      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">Prepaid · Postpaid · ST · Non-ST · Solar</span>
+      <h2 class="mt-3 text-lg font-bold text-slate-900">Reading Entry &amp; Daily Billing</h2>
       <p class="mt-2 text-sm text-slate-600 leading-relaxed">
-        Daily smart-meter import/export accounting, cumulative register delta &amp; rollover validation, immutable credit ledger with reversal/replacement, underperformance diagnostics, and monthly regulatory settlement.
+        Enter daily readings across every consumer type: Prepaid API Reading Available (Yes/No Non-Com), Postpaid ST 75% demand floor &amp; Non-ST, 3-tier defective assessment fallback, and Solar import/export.
       </p>
     </div>
-    <a href="{% url 'rms:solar' %}" class="mt-5 inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
-      Open SolarNet 360 &rarr;
+    <a href="{% url 'rms:readings' %}" class="mt-5 inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+      Open Reading Entry &rarr;
     </a>
   </div>
 
   <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
     <div>
-      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">ToD DCC &amp; True-Up</span>
-      <h2 class="mt-3 text-lg font-bold text-slate-900">Prepaid Billing Simulator</h2>
+      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">MC Data · Conversions</span>
+      <h2 class="mt-3 text-lg font-bold text-slate-900">MCO &amp; Conversions</h2>
       <p class="mt-2 text-sm text-slate-600 leading-relaxed">
-        Normal-to-Smart conversion with Bihar FY 2026-27 DPS, Time-of-Day daily deductions, D&amp;R auto-disconnection/reconnection, arrear installment recovery, and monthly telescopic shadow-bill PDF invoices.
+        Capture Meter Change Order data (old meter final reading, arrear at MCO, security deposit, new smart meter serial) to convert Postpaid accounts to Prepaid or enable Solar Net-Metering.
       </p>
     </div>
-    <a href="{% url 'rms:prepaid' %}" class="mt-5 inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
-      Open Prepaid Billing &rarr;
+    <a href="{% url 'rms:mco' %}" class="mt-5 inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
+      Open MCO &amp; Conversions &rarr;
     </a>
   </div>
 
   <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col justify-between">
     <div>
-      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">Supply Code &amp; Annexure 7</span>
-      <h2 class="mt-3 text-lg font-bold text-slate-900">Bihar Regulatory Suite</h2>
+      <span class="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">BERC 2018 · Neon 99k Grid</span>
+      <h2 class="mt-3 text-lg font-bold text-slate-900">Consumer Master &amp; Grid</h2>
       <p class="mt-2 text-sm text-slate-600 leading-relaxed">
-        Clause 9.16 defective meter energy assessment, 75% contract-demand billing floor for defective MDI, LFDH unauthorized-use calculator, and master load/category amendments.
+        Manage consumer billing profiles or onboard consumers from your 99,060-account Neon PostgreSQL Bihar grid hierarchy into Session Mode or Database Mode.
       </p>
     </div>
-    <a href="{% url 'rms:assessments' %}" class="mt-5 inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-semibold transition">
-      Open Assessments &rarr;
+    <a href="{% url 'rms:consumers' %}" class="mt-5 inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-sm font-semibold transition">
+      Open Consumer Master &rarr;
     </a>
   </div>
 </div>

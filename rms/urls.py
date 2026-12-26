@@ -10,6 +10,16 @@ urlpatterns = [
     path("mode/toggle/", views.toggle_mode, name="toggle_mode"),
     path("demo/seed/", views.seed_demo, name="seed_demo"),
 
+    # Unified RMS Consumer Master, Reading Entry & MCO
+    path("consumers/", views.consumers_master, name="consumers"),
+    path("consumers/register/", views.consumer_register, name="consumer_register"),
+    path("readings/", views.reading_entry_view, name="readings"),
+    path("readings/submit/", views.reading_entry_submit, name="reading_submit"),
+    path("mco/", views.mco_view, name="mco"),
+    path("mco/postpaid-to-prepaid/", views.mco_postpaid_to_prepaid, name="mco_p2p"),
+    path("mco/net-meter/", views.mco_net_meter, name="mco_net_meter"),
+    path("mco/replace/", views.mco_replace, name="mco_replace"),
+
     # Neon PostgreSQL Bihar Grid Directory
     path("grid/", views.grid_directory, name="grid"),
     path("grid/onboard-solar/", views.grid_onboard_solar, name="grid_onboard_solar"),
