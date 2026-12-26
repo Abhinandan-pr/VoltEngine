@@ -13,6 +13,7 @@ urlpatterns = [
     # Unified RMS Consumer Master, Reading Entry & MCO
     path("consumers/", views.consumers_master, name="consumers"),
     path("consumers/register/", views.consumer_register, name="consumer_register"),
+    path("consumers/import-neon/", views.consumer_import_neon, name="consumer_import_neon"),
     path("readings/", views.reading_entry_view, name="readings"),
     path("readings/submit/", views.reading_entry_submit, name="reading_submit"),
     path("mco/", views.mco_view, name="mco"),

@@ -316,7 +316,7 @@ def register_rms_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
 
 
 def seed_full_rms_demo(request: HttpRequest) -> Dict[str, int]:
-    """Seed representative Postpaid (Non-ST & ST), Prepaid, and Solar Net-Meter accounts."""
+    """Seed representative Postpaid (Non-ST & ST), Prepaid, and Solar Net-Meter accounts across all screens."""
     res = storage.seed_demo(request)
     created_rms = 0
     demo_accounts = [
@@ -361,7 +361,7 @@ def seed_full_rms_demo(request: HttpRequest) -> Dict[str, int]:
             register_rms_consumer(request, **acc)
             created_rms += 1
 
-    # Also ensure SOL-100245 and PRE-KNO-001 are in RMSConsumerAccount in DB mode
+    # Ensure SOL-100245 and PRE-KNO-001 are available across Consumer Master, Solar, Prepaid, Readings, MCO, & Assessments
     if storage.get_storage_mode(request) == storage.DB_MODE:
         for sc in SolarConsumerRecord.objects.all():
             if not RMSConsumerAccount.objects.filter(consumer_id=sc.consumer_id).exists():
@@ -377,6 +377,19 @@ def seed_full_rms_demo(request: HttpRequest) -> Dict[str, int]:
                     sanctioned_load_kw=sc.sanctioned_load_kw,
                     solar_capacity_kw=sc.solar_capacity_kw,
                     current_reading=sc.last_import_cumulative_kwh or 0.0,
+                    wallet_balance=500.0,
+                    current_billing_month=sc.billing_cycle,
+                )
+            if not PrepaidConsumerRecord.objects.filter(consumer_id=sc.consumer_id).exists():
+                PrepaidConsumerRecord.objects.create(
+                    consumer_id=sc.consumer_id,
+                    name=sc.name or sc.consumer_id,
+                    address=sc.address or "Patna, Bihar",
+                    category_id=sc.tariff_category,
+                    wallet_balance=500.0,
+                    arrear_balance=0.0,
+                    load_kw=sc.sanctioned_load_kw,
+                    last_reading=sc.last_import_cumulative_kwh or 0.0,
                     current_billing_month=sc.billing_cycle,
                 )
         for pc in PrepaidConsumerRecord.objects.all():
@@ -399,8 +412,49 @@ def seed_full_rms_demo(request: HttpRequest) -> Dict[str, int]:
                 )
     else:
         _sync_session_from_legacy(request)
+        state = storage._get_session_state(request)
+        for cid, sc in state.get("solar_consumers", {}).items():
+            if cid not in state["prepaid_consumers"]:
+                state["prepaid_consumers"][cid] = {
+                    "consumer_id": cid,
+                    "name": sc.get("name") or cid,
+                    "address": sc.get("address") or "Patna, Bihar",
+                    "category_id": sc.get("tariff_category", "DS-II"),
+                    "wallet_balance": 500.0,
+                    "arrear_balance": 0.0,
+                    "load_kw": sc.get("sanctioned_load_kw", 5.0),
+                    "installment_daily": 0.0,
+                    "installment_recovery_days": 0,
+                    "last_reading": sc.get("last_import_cumulative_kwh") or 0.0,
+                    "current_billing_month": sc.get("billing_cycle", "2026-12"),
+                    "status": "ACTIVE",
+                    "negative_days": 0,
+                    "amendments": [],
+                    "conversion_details": None,
+                }
+                state["prepaid_readings"].setdefault(cid, [])
+                state["prepaid_ledger"].setdefault(cid, [])
+                state["prepaid_settlements"].setdefault(cid, [])
+            if cid in state["rms_consumers"] and state["rms_consumers"][cid]["wallet_balance"] == 0.0:
+                state["rms_consumers"][cid]["wallet_balance"] = 500.0
+        storage._save_session_state(request, state)
 
     return {**res, "rms_created": created_rms}
+
+
+def ensure_demo_present(request: HttpRequest) -> None:
+    """Auto-seed demo consumers on first load so every screen has a live consumer ready."""
+    if storage.get_storage_mode(request) == storage.SESSION_MODE:
+        state = storage._get_session_state(request)
+        _ensure_session_rms_keys(state)
+        if not state.get("auto_seeded") and not state["rms_consumers"] and not state["solar_consumers"]:
+            state["auto_seeded"] = True
+            storage._save_session_state(request, state)
+            seed_full_rms_demo(request)
+        return
+
+    if RMSConsumerAccount.objects.count() == 0 and SolarConsumerRecord.objects.count() == 0:
+        seed_full_rms_demo(request)
 
 
 def _get_rms_consumer_dict(request: HttpRequest, consumer_id: str) -> Dict[str, Any]:

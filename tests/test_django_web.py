@@ -500,3 +500,14 @@ def test_rms_consumer_master_reading_entry_and_mco_session_and_db(django_client)
             assert RMSConsumerAccount.objects.filter(consumer_id="POST-db-1", has_solar_net_meter=True).exists()
             assert MCOEventRecord.objects.filter(consumer_id="POST-db-1").count() == 2
             assert PostpaidReadingBillRecord.objects.filter(consumer_id="ST-db-1").count() == 1
+
+
+def test_solar_consumer_available_on_every_screen_out_of_the_box(django_client):
+    # Fresh session with zero clicks -> SOL-100245 must be available on every screen
+    for path in ("/", "/consumers/", "/readings/", "/mco/?tab=replace", "/solar/", "/prepaid/", "/assessments/"):
+        resp = django_client.get(path)
+        assert resp.status_code == 200
+        assert b"SOL-100245" in resp.content, f"SOL-100245 missing on {path}"
+    mco_p2p = django_client.get("/mco/?tab=p2p")
+    assert mco_p2p.status_code == 200
+    assert b"C-POST-101" in mco_p2p.content

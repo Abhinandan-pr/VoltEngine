@@ -38,6 +38,7 @@ from rms.models import (
     GridSubstation,
     PrepaidConsumerRecord,
     PrepaidSettlementRecord,
+    RMSConsumerAccount,
     SolarConsumerRecord,
     SolarMonthlySettlementModel,
     TariffCategory,
@@ -378,6 +379,36 @@ def create_solar_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
         if SolarConsumerRecord.objects.filter(consumer_id=cid).exists():
             raise ValueError(f"Solar consumer {cid} already exists.")
         rec = SolarConsumerRecord.objects.create(**{**data, "consumer_id": cid})
+        RMSConsumerAccount.objects.get_or_create(
+            consumer_id=rec.consumer_id,
+            defaults={
+                "name": rec.name or rec.consumer_id,
+                "address": rec.address or "Patna, Bihar",
+                "tariff_category": rec.tariff_category,
+                "billing_mode": "PREPAID",
+                "consumer_type": "NON_ST",
+                "has_solar_net_meter": True,
+                "meter_number": rec.meter_number,
+                "sanctioned_load_kw": rec.sanctioned_load_kw,
+                "solar_capacity_kw": rec.solar_capacity_kw,
+                "current_reading": rec.last_import_cumulative_kwh or 0.0,
+                "wallet_balance": 500.0,
+                "current_billing_month": rec.billing_cycle,
+            },
+        )
+        PrepaidConsumerRecord.objects.get_or_create(
+            consumer_id=rec.consumer_id,
+            defaults={
+                "name": rec.name or rec.consumer_id,
+                "address": rec.address or "Patna, Bihar",
+                "category_id": rec.tariff_category,
+                "wallet_balance": 500.0,
+                "arrear_balance": 0.0,
+                "load_kw": rec.sanctioned_load_kw,
+                "last_reading": rec.last_import_cumulative_kwh or 0.0,
+                "current_billing_month": rec.billing_cycle,
+            },
+        )
         return SolarConsumer(
             consumer_id=rec.consumer_id,
             meter_number=rec.meter_number,
@@ -421,6 +452,50 @@ def create_solar_consumer(request: HttpRequest, **data: Any) -> Dict[str, Any]:
     state["solar_ledger_entries"][cid] = []
     state["solar_daily_bills"][cid] = []
     state["solar_settlements"][cid] = []
+    state.setdefault("rms_consumers", {})
+    if cid not in state["rms_consumers"]:
+        state["rms_consumers"][cid] = {
+            "consumer_id": cid,
+            "name": domain.name or cid,
+            "address": domain.address or "Patna, Bihar",
+            "tariff_category": domain.tariff_category,
+            "billing_mode": "PREPAID",
+            "consumer_type": "NON_ST",
+            "has_solar_net_meter": True,
+            "meter_number": domain.meter_number,
+            "sanctioned_load_kw": domain.sanctioned_load_kw,
+            "solar_capacity_kw": domain.solar_capacity_kw,
+            "current_reading": domain.last_import_cumulative_kwh or 0.0,
+            "arrear_balance": 0.0,
+            "wallet_balance": 500.0,
+            "security_deposit": 0.0,
+            "current_billing_month": domain.billing_cycle,
+            "six_month_total_units": None,
+            "prev_month_units": None,
+            "annual_reference_units": None,
+            "status": "ACTIVE",
+        }
+    if cid not in state["prepaid_consumers"]:
+        state["prepaid_consumers"][cid] = {
+            "consumer_id": cid,
+            "name": domain.name or cid,
+            "address": domain.address or "Patna, Bihar",
+            "category_id": domain.tariff_category,
+            "wallet_balance": 500.0,
+            "arrear_balance": 0.0,
+            "load_kw": domain.sanctioned_load_kw,
+            "installment_daily": 0.0,
+            "installment_recovery_days": 0,
+            "last_reading": domain.last_import_cumulative_kwh or 0.0,
+            "current_billing_month": domain.billing_cycle,
+            "status": "ACTIVE",
+            "negative_days": 0,
+            "amendments": [],
+            "conversion_details": None,
+        }
+        state["prepaid_readings"].setdefault(cid, [])
+        state["prepaid_ledger"].setdefault(cid, [])
+        state["prepaid_settlements"].setdefault(cid, [])
     _save_session_state(request, state)
     return domain.as_dict()
 

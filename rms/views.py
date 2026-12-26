@@ -51,6 +51,7 @@ def toggle_mode(request: HttpRequest) -> HttpResponse:
 
 @require_GET
 def overview(request: HttpRequest) -> HttpResponse:
+    rms_bridge.ensure_demo_present(request)
     data = storage.get_overview_data(request)
     rms_consumers = rms_bridge.list_rms_consumers(request)
     return render(
@@ -87,6 +88,7 @@ def seed_demo(request: HttpRequest) -> HttpResponse:
 
 @require_GET
 def consumers_master(request: HttpRequest) -> HttpResponse:
+    rms_bridge.ensure_demo_present(request)
     billing_mode = request.GET.get("billing_mode", "")
     consumer_type = request.GET.get("consumer_type", "")
     solar_only = request.GET.get("solar_only") == "1"
@@ -144,8 +146,43 @@ def consumer_register(request: HttpRequest) -> HttpResponse:
     return redirect("rms:consumers")
 
 
+@require_POST
+def consumer_import_neon(request: HttpRequest) -> HttpResponse:
+    cno = request.POST.get("consumer_no", "").strip()
+    billing_mode = request.POST.get("billing_mode", "PREPAID")
+    has_solar = request.POST.get("has_solar_net_meter") == "on"
+    try:
+        info = storage.fetch_grid_consumer_details(cno)
+        cid = f"SOL-{info['consumer_no']}" if has_solar else info["consumer_no"]
+        ctype = "ST" if info["category"] == "Industrial" else "NON_ST"
+        rms_bridge.register_rms_consumer(
+            request,
+            consumer_id=cid,
+            name=info["name"],
+            address=info["address"],
+            tariff_category=info["mapped_tariff"],
+            billing_mode=billing_mode,
+            consumer_type=ctype,
+            has_solar_net_meter=has_solar,
+            meter_number=f"SM-{info['consumer_no']}",
+            sanctioned_load_kw=float(info["load_kw"]),
+            solar_capacity_kw=round(max(1.0, float(info["load_kw"])), 2) if has_solar else 0.0,
+            current_reading=1000.0 if has_solar else 0.0,
+            wallet_balance=500.0 if billing_mode == "PREPAID" else 0.0,
+        )
+        messages.success(
+            request,
+            f"Imported Neon consumer {info['consumer_no']} ({info['name']}) as {cid}.",
+        )
+        return redirect(f"{reverse('rms:readings')}?consumer={cid}")
+    except ValueError as exc:
+        messages.error(request, str(exc))
+        return redirect("rms:consumers")
+
+
 @require_GET
 def reading_entry_view(request: HttpRequest) -> HttpResponse:
+    rms_bridge.ensure_demo_present(request)
     consumers = rms_bridge.list_rms_consumers(request)
     selected_id = request.GET.get("consumer")
     active = next((c for c in consumers if c["consumer_id"] == selected_id), None)
@@ -251,6 +288,7 @@ def reading_entry_submit(request: HttpRequest) -> HttpResponse:
 
 @require_GET
 def mco_view(request: HttpRequest) -> HttpResponse:
+    rms_bridge.ensure_demo_present(request)
     consumers = rms_bridge.list_rms_consumers(request)
     mco_tab = request.GET.get("tab", "p2p")
     selected_id = request.GET.get("consumer")
@@ -464,6 +502,7 @@ def grid_onboard_prepaid(request: HttpRequest) -> HttpResponse:
 
 @require_GET
 def solar_dashboard(request: HttpRequest) -> HttpResponse:
+    rms_bridge.ensure_demo_present(request)
     selected_id = request.GET.get("consumer")
     subtab = request.GET.get("tab", "energy")
     workspace = storage.get_solar_workspace(request, selected_id)
@@ -629,6 +668,7 @@ def solar_settlement_pdf(request: HttpRequest, consumer_id: str, billing_period:
 
 @require_GET
 def prepaid_dashboard(request: HttpRequest) -> HttpResponse:
+    rms_bridge.ensure_demo_present(request)
     selected_id = request.GET.get("consumer")
     workspace = storage.get_prepaid_workspace(request, selected_id)
     active_consumer = workspace.get("active_consumer")
@@ -793,6 +833,7 @@ def prepaid_settlement_pdf(request: HttpRequest, consumer_id: str, month: str) -
 
 @require_GET
 def assessments_view(request: HttpRequest) -> HttpResponse:
+    rms_bridge.ensure_demo_present(request)
     return render(
         request,
         "rms/assessments.html",
