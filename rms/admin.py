@@ -1,6 +1,12 @@
 from django.contrib import admin
 
 from .models import (
+    GridCircle,
+    GridConsumer,
+    GridDTR,
+    GridDistrict,
+    GridFeeder,
+    GridSubstation,
     PrepaidConsumerRecord,
     PrepaidLedgerEntry,
     PrepaidReadingLog,
@@ -71,3 +77,46 @@ class SolarDailyBillAdmin(admin.ModelAdmin):
 @admin.register(SolarMonthlySettlementModel)
 class SolarMonthlySettlementAdmin(admin.ModelAdmin):
     list_display = ("consumer", "billing_period", "created_at")
+
+
+class ReadOnlyGridAdmin(admin.ModelAdmin):
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(GridCircle)
+class GridCircleAdmin(ReadOnlyGridAdmin):
+    list_display = ("id", "name")
+
+
+@admin.register(GridDistrict)
+class GridDistrictAdmin(ReadOnlyGridAdmin):
+    list_display = ("id", "name", "circle")
+
+
+@admin.register(GridSubstation)
+class GridSubstationAdmin(ReadOnlyGridAdmin):
+    list_display = ("id", "name", "district")
+
+
+@admin.register(GridFeeder)
+class GridFeederAdmin(ReadOnlyGridAdmin):
+    list_display = ("id", "name", "substation")
+
+
+@admin.register(GridDTR)
+class GridDTRAdmin(ReadOnlyGridAdmin):
+    list_display = ("id", "name", "feeder", "capacity_kva")
+
+
+@admin.register(GridConsumer)
+class GridConsumerAdmin(ReadOnlyGridAdmin):
+    list_display = ("consumer_no", "name", "category", "load_kw", "dtr")
+    search_fields = ("consumer_no", "name")
+    list_filter = ("category",)

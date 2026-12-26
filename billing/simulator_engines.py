@@ -38,6 +38,41 @@ DEFAULT_TARIFF_CATEGORIES: Dict[str, Dict[str, Any]] = {
             {"Upto KWh": 999999, "Rate (₹)": 6.50},
         ],
     },
+    "IAS-I": {
+        "cat_id": "IAS-I",
+        "name": "Agricultural / Irrigation",
+        "fixed_charge": 90.0,
+        "demand_rate": 150.0,
+        "subsidy_rate": 1.50,
+        "duty_rate": 0.02,
+        "tod_peak_surcharge": 0.10,
+        "tod_offpeak_rebate": 0.25,
+        "slabs": [
+            {"Upto KWh": 100, "Rate (₹)": 2.50},
+            {"Upto KWh": 999999, "Rate (₹)": 3.00},
+        ],
+    },
+    "LTIS-I": {
+        "cat_id": "LTIS-I",
+        "name": "LT Industrial",
+        "fixed_charge": 350.0,
+        "demand_rate": 450.0,
+        "subsidy_rate": 0.00,
+        "duty_rate": 0.08,
+        "tod_peak_surcharge": 0.20,
+        "tod_offpeak_rebate": 0.20,
+        "slabs": [
+            {"Upto KWh": 200, "Rate (₹)": 6.20},
+            {"Upto KWh": 999999, "Rate (₹)": 7.10},
+        ],
+    },
+}
+
+NEON_CATEGORY_TO_TARIFF: Dict[str, str] = {
+    "Residential": "DS-II",
+    "Commercial": "NDS-I",
+    "Agricultural": "IAS-I",
+    "Industrial": "LTIS-I",
 }
 
 

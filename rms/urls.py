@@ -7,7 +7,13 @@ app_name = "rms"
 urlpatterns = [
     path("healthz", views.healthz, name="healthz"),
     path("", views.overview, name="overview"),
+    path("mode/toggle/", views.toggle_mode, name="toggle_mode"),
     path("demo/seed/", views.seed_demo, name="seed_demo"),
+
+    # Neon PostgreSQL Bihar Grid Directory
+    path("grid/", views.grid_directory, name="grid"),
+    path("grid/onboard-solar/", views.grid_onboard_solar, name="grid_onboard_solar"),
+    path("grid/onboard-prepaid/", views.grid_onboard_prepaid, name="grid_onboard_prepaid"),
 
     # SolarNet 360
     path("solar/", views.solar_dashboard, name="solar"),

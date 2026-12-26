@@ -263,3 +263,103 @@ class SolarMonthlySettlementModel(models.Model):
     class Meta:
         unique_together = ("consumer", "billing_period")
         ordering = ["-billing_period"]
+
+
+# =====================================================================
+# UNMANAGED READ-ONLY MODELS FOR EXISTING NEON POSTGRESQL GRID TABLES
+# =====================================================================
+
+
+class GridCircle(models.Model):
+    name = models.CharField(max_length=255, unique=True)
+
+    class Meta:
+        managed = False
+        db_table = "circles"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class GridDistrict(models.Model):
+    name = models.CharField(max_length=255, unique=True)
+    circle = models.ForeignKey(GridCircle, on_delete=models.DO_NOTHING, related_name="districts")
+
+    class Meta:
+        managed = False
+        db_table = "districts"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class GridSubstation(models.Model):
+    name = models.CharField(max_length=255)
+    district = models.ForeignKey(GridDistrict, on_delete=models.DO_NOTHING, related_name="substations")
+
+    class Meta:
+        managed = False
+        db_table = "substations"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class GridFeeder(models.Model):
+    name = models.CharField(max_length=255)
+    substation = models.ForeignKey(GridSubstation, on_delete=models.DO_NOTHING, related_name="feeders")
+
+    class Meta:
+        managed = False
+        db_table = "feeders"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class GridDTR(models.Model):
+    name = models.CharField(max_length=255)
+    feeder = models.ForeignKey(GridFeeder, on_delete=models.DO_NOTHING, related_name="dtrs")
+    capacity_kva = models.FloatField()
+
+    class Meta:
+        managed = False
+        db_table = "dtrs"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.capacity_kva} kVA)"
+
+
+class GridConsumer(models.Model):
+    name = models.CharField(max_length=255)
+    consumer_no = models.CharField(max_length=64, unique=True)
+    dtr = models.ForeignKey(GridDTR, on_delete=models.DO_NOTHING, related_name="consumers")
+    category = models.CharField(max_length=64)
+    load_kw = models.FloatField()
+    created_at = models.DateField(null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "consumers"
+        ordering = ["id"]
+
+    def __str__(self) -> str:
+        return f"{self.consumer_no} · {self.name}"
+
+
+class GridPowerHierarchy(models.Model):
+    circle = models.CharField(max_length=120)
+    division = models.CharField(max_length=120)
+    subdivision = models.CharField(max_length=120)
+    section = models.CharField(max_length=120)
+
+    class Meta:
+        managed = False
+        db_table = "powerhierarchy"
+        ordering = ["id"]
+

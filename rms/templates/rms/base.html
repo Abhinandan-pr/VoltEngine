@@ -36,6 +36,10 @@
           <span>SolarNet 360</span>
           <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-semibold">Net Meter</span>
         </a>
+        <a href="{% url 'rms:grid' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if nav == 'grid' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
+          <span>Bihar Grid Directory</span>
+          <span class="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 font-semibold">Neon DB</span>
+        </a>
         <a href="{% url 'rms:prepaid' %}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg transition {% if nav == 'prepaid' %}bg-indigo-600 text-white shadow-sm{% else %}text-slate-300 hover:bg-slate-800 hover:text-white{% endif %}">
           <span>Prepaid Billing</span>
         </a>
@@ -56,7 +60,21 @@
         </div>
       </nav>
 
-      <div class="px-4 py-4 mt-auto border-t border-slate-800 hidden lg:block">
+      <div class="px-4 py-4 mt-auto border-t border-slate-800 space-y-2 hidden lg:block">
+        <div class="rounded-lg bg-slate-800/80 border border-slate-700 p-2.5 text-[11px]">
+          <div class="text-slate-400 uppercase tracking-wider font-semibold">Storage Engine</div>
+          <div class="mt-1 font-bold {% if storage_mode == 'session' %}text-amber-300{% else %}text-emerald-300{% endif %}">
+            {% if storage_mode == 'session' %}Session Mode (0 DB Writes){% else %}Database Mode (Persistent){% endif %}
+          </div>
+          <form method="post" action="{% url 'rms:toggle_mode' %}" class="mt-2">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+            <input type="hidden" name="mode" value="{% if storage_mode == 'session' %}db{% else %}session{% endif %}" />
+            <button type="submit" class="w-full py-1.5 px-2 rounded bg-slate-700 hover:bg-slate-600 text-slate-100 font-semibold transition">
+              Switch to {% if storage_mode == 'session' %}DB Mode{% else %}Session Mode{% endif %}
+            </button>
+          </form>
+        </div>
         <form method="post" action="{% url 'rms:seed_demo' %}">
           {% csrf_token %}
           <input type="hidden" name="next" value="{{ request.get_full_path }}" />
@@ -75,13 +93,22 @@
           <p class="text-xs text-slate-500">{% block page_subtitle %}Bihar DISCOM Regulatory &amp; Smart Meter Accounting Platform{% endblock %}</p>
         </div>
         <div class="flex items-center gap-3">
+          <form method="post" action="{% url 'rms:toggle_mode' %}" class="lg:hidden">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}" />
+            <input type="hidden" name="mode" value="{% if storage_mode == 'session' %}db{% else %}session{% endif %}" />
+            <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold border border-slate-300">
+              {% if storage_mode == 'session' %}Session Mode{% else %}DB Mode{% endif %}
+            </button>
+          </form>
           <form method="post" action="{% url 'rms:seed_demo' %}" class="lg:hidden">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ request.get_full_path }}" />
             <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-100 text-amber-900 text-xs font-semibold">Load Demo</button>
           </form>
-          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-            <span class="h-2 w-2 rounded-full bg-emerald-500"></span> Engine Active
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium {% if storage_mode == 'session' %}bg-amber-50 text-amber-800 border border-amber-200{% else %}bg-emerald-50 text-emerald-700 border border-emerald-200{% endif %}">
+            <span class="h-2 w-2 rounded-full {% if storage_mode == 'session' %}bg-amber-500{% else %}bg-emerald-500{% endif %}"></span>
+            {% if storage_mode == 'session' %}Session Mode{% else %}DB Persistent{% endif %}
           </span>
         </div>
       </header>

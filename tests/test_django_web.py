@@ -48,6 +48,9 @@ def test_overview_healthz_and_demo_seed(django_client):
     assert resp_health.status_code == 200
     assert resp_health.json()["status"] == "ok"
 
+    # Switch to DB mode for ORM persistence test
+    django_client.post("/mode/toggle/", {"mode": "db", "next": "/"})
+
     resp_home = django_client.get("/")
     assert resp_home.status_code == 200
     assert b"VoltEngine RMS" in resp_home.content
@@ -61,7 +64,60 @@ def test_overview_healthz_and_demo_seed(django_client):
     assert SolarDailyEnergyRecordModel.objects.filter(consumer=sol).count() == 4
 
 
+def test_session_mode_zero_db_writes(django_client):
+    # Default mode without DATABASE_URL is session mode (or switch explicitly)
+    toggle = django_client.post("/mode/toggle/", {"mode": "session", "next": "/"}, follow=True)
+    assert toggle.status_code == 200
+    assert b"Session Mode" in toggle.content
+
+    # Seed demo in session mode -> must NOT write to DB tables
+    django_client.post("/demo/seed/", {"next": "/"})
+    assert SolarConsumerRecord.objects.count() == 0
+    assert PrepaidConsumerRecord.objects.count() == 0
+
+    # Solar dashboard, daily posting, reversal, settlement & PDF all work in session mode
+    solar_view = django_client.get("/solar/?consumer=SOL-100245")
+    assert solar_view.status_code == 200
+    assert b"SOL-100245" in solar_view.content
+
+    django_client.post(
+        "/solar/daily/",
+        {
+            "consumer_id": "SOL-100245",
+            "reading_date": "2026-12-05",
+            "source_type": "INTERVAL",
+            "meter_status": "OK",
+            "daily_import_kwh": "10.0",
+            "daily_export_kwh": "20.0",
+            "max_demand_kw": "3.0",
+        },
+    )
+    django_client.post(
+        "/solar/settle/",
+        {"consumer_id": "SOL-100245", "recorded_max_demand_kw": "3.0"},
+    )
+    pdf_resp = django_client.get("/solar/pdf/SOL-100245/2026-12/")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.content.startswith(b"%PDF")
+
+    # Prepaid dashboard & settlement in session mode
+    django_client.post("/prepaid/settle/", {"consumer_id": "PRE-KNO-001"})
+    inv_pdf = django_client.get("/prepaid/pdf/settlement/PRE-KNO-001/2026-12/")
+    assert inv_pdf.status_code == 200
+    assert inv_pdf.content.startswith(b"%PDF")
+
+    # Grid directory gracefully reports disconnected when Neon tables are absent
+    grid_resp = django_client.get("/grid/")
+    assert grid_resp.status_code == 200
+    assert b"Bihar Grid Hierarchy" in grid_resp.content
+
+    # Confirm DB still has zero writes
+    assert SolarConsumerRecord.objects.count() == 0
+    assert PrepaidConsumerRecord.objects.count() == 0
+
+
 def test_solar_full_django_workflow_and_pdf(django_client):
+    django_client.post("/mode/toggle/", {"mode": "db", "next": "/"})
     # 1. Register solar consumer
     reg = django_client.post(
         "/solar/register/",
@@ -156,6 +212,7 @@ def test_solar_full_django_workflow_and_pdf(django_client):
 
 
 def test_prepaid_workflow_assessments_tariffs_and_api_guide(django_client):
+    django_client.post("/mode/toggle/", {"mode": "db", "next": "/"})
     # Migrate consumer
     mig = django_client.post(
         "/prepaid/migrate/",

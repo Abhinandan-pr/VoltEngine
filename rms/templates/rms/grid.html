@@ -1,0 +1,153 @@
+{% extends "rms/base.html" %}
+
+{% block title %}Bihar Grid Directory · VoltEngine RMS{% endblock %}
+{% block page_title %}Bihar Grid Hierarchy &amp; Consumer Directory{% endblock %}
+{% block page_subtitle %}Read-only Neon PostgreSQL integration across Circles, Districts, Substations, Feeders, DTRs &amp; 99,060 Consumers{% endblock %}
+
+{% block content %}
+{% if not directory.connected %}
+  <div class="bg-white rounded-2xl border border-amber-200 p-6 shadow-sm space-y-2">
+    <h2 class="text-base font-bold text-amber-900">Neon PostgreSQL Grid Directory Not Connected</h2>
+    <p class="text-sm text-slate-600">
+      Set the <code class="px-1.5 py-0.5 bg-slate-100 rounded text-xs">DATABASE_URL</code> environment variable to your Neon PostgreSQL connection string to search and onboard from the 99,060-consumer Bihar grid dataset.
+    </p>
+    <p class="text-xs text-slate-500">
+      Meanwhile, <strong>Session Mode</strong> continues to run SolarNet 360 and Prepaid Billing with zero database dependency.
+    </p>
+  </div>
+{% else %}
+  <!-- Grid Summary Strip -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+      <div class="text-[11px] font-semibold uppercase text-slate-500">Circles</div>
+      <div class="mt-1 text-xl font-extrabold text-slate-900">{{ directory.summary.circles }}</div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+      <div class="text-[11px] font-semibold uppercase text-slate-500">Districts</div>
+      <div class="mt-1 text-xl font-extrabold text-slate-900">{{ directory.summary.districts }}</div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+      <div class="text-[11px] font-semibold uppercase text-slate-500">Substations</div>
+      <div class="mt-1 text-xl font-extrabold text-slate-900">{{ directory.summary.substations }}</div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+      <div class="text-[11px] font-semibold uppercase text-slate-500">Feeders</div>
+      <div class="mt-1 text-xl font-extrabold text-slate-900">{{ directory.summary.feeders }}</div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+      <div class="text-[11px] font-semibold uppercase text-slate-500">DTRs</div>
+      <div class="mt-1 text-xl font-extrabold text-slate-900">{{ directory.summary.dtrs }}</div>
+    </div>
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+      <div class="text-[11px] font-semibold uppercase text-slate-500">Total Consumers</div>
+      <div class="mt-1 text-xl font-extrabold text-indigo-700">{{ directory.summary.consumers }}</div>
+    </div>
+  </div>
+
+  <!-- Search & Filters -->
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+    <form method="get" action="{% url 'rms:grid' %}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end text-sm">
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Search Consumer No / Name</label>
+        <input type="text" name="q" value="{{ q }}" placeholder="e.g. C000001" class="w-full rounded-xl border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Circle</label>
+        <select name="circle" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+          <option value="">All Circles</option>
+          {% for c in directory.circles %}
+            <option value="{{ c.id }}" {% if selected_circle == c.id|stringformat:"s" %}selected{% endif %}>{{ c.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">District</label>
+        <select name="district" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+          <option value="">All Districts</option>
+          {% for d in directory.districts %}
+            <option value="{{ d.id }}" {% if selected_district == d.id|stringformat:"s" %}selected{% endif %}>{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+        <select name="category" class="w-full rounded-xl border border-slate-300 px-3 py-2">
+          <option value="">All Categories</option>
+          {% for cat in categories %}
+            <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="flex gap-2">
+        <button type="submit" class="flex-1 py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">Filter</button>
+        <a href="{% url 'rms:grid' %}" class="py-2 px-3 rounded-xl border border-slate-300 text-slate-700 font-semibold hover:bg-slate-50">Reset</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Results Table -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-6 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+      <span>Showing <strong>{{ directory.rows|length }}</strong> of <strong>{{ directory.total_matches }}</strong> matching consumers (Page {{ directory.page }} / {{ directory.total_pages }})</span>
+      <span>Active Target Mode: <strong>{% if storage_mode == 'session' %}Session Mode (0 DB Writes){% else %}Database Mode{% endif %}</strong></span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-xs">
+        <thead class="bg-slate-50 uppercase text-slate-500">
+          <tr>
+            <th class="px-4 py-2.5 text-left">Consumer No</th>
+            <th class="px-4 py-2.5 text-left">Name</th>
+            <th class="px-4 py-2.5 text-left">Category &rarr; Tariff</th>
+            <th class="px-4 py-2.5 text-right">Load (kW)</th>
+            <th class="px-4 py-2.5 text-left">Circle / District</th>
+            <th class="px-4 py-2.5 text-left">Feeder / DTR</th>
+            <th class="px-4 py-2.5 text-right">Onboard Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for r in directory.rows %}
+            <tr class="hover:bg-slate-50">
+              <td class="px-4 py-2.5 font-mono font-bold text-slate-900">{{ r.consumer_no }}</td>
+              <td class="px-4 py-2.5 font-medium text-slate-800">{{ r.name }}</td>
+              <td class="px-4 py-2.5">
+                <span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">{{ r.category }}</span>
+                <span class="text-slate-400">&rarr;</span>
+                <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold">{{ r.mapped_tariff }}</span>
+              </td>
+              <td class="px-4 py-2.5 text-right font-semibold">{{ r.load_kw|floatformat:2 }}</td>
+              <td class="px-4 py-2.5 text-slate-600">{{ r.circle_name }} · {{ r.district_name }}</td>
+              <td class="px-4 py-2.5 text-slate-500">{{ r.feeder_name }} / {{ r.dtr_name }}</td>
+              <td class="px-4 py-2.5 text-right">
+                <div class="inline-flex gap-1.5">
+                  <form method="post" action="{% url 'rms:grid_onboard_solar' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="consumer_no" value="{{ r.consumer_no }}" />
+                    <button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold">SolarNet</button>
+                  </form>
+                  <form method="post" action="{% url 'rms:grid_onboard_prepaid' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="consumer_no" value="{{ r.consumer_no }}" />
+                    <button type="submit" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Prepaid</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="7" class="px-4 py-6 text-center text-slate-500">No consumers match your filter.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="px-6 py-3 border-t border-slate-200 flex items-center justify-between text-xs">
+      {% if directory.has_prev %}
+        <a href="?q={{ q }}&circle={{ selected_circle }}&district={{ selected_district }}&category={{ selected_category }}&page={{ directory.page|add:-1 }}" class="px-3 py-1.5 rounded-lg border border-slate-300 font-semibold hover:bg-slate-50">&larr; Previous</a>
+      {% else %}
+        <span></span>
+      {% endif %}
+      {% if directory.has_next %}
+        <a href="?q={{ q }}&circle={{ selected_circle }}&district={{ selected_district }}&category={{ selected_category }}&page={{ directory.page|add:1 }}" class="px-3 py-1.5 rounded-lg border border-slate-300 font-semibold hover:bg-slate-50">Next &rarr;</a>
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

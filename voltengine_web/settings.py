@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import tempfile
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -70,6 +71,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "rms.context_processors.storage_mode_context",
             ],
         },
     },
@@ -92,6 +94,7 @@ if DATABASE_URL:
     else:
         parsed = urlparse(DATABASE_URL)
         if parsed.scheme.startswith("postgres"):
+            query_opts = {k: v[0] for k, v in parse_qs(parsed.query).items() if v}
             DATABASES = {
                 "default": {
                     "ENGINE": "django.db.backends.postgresql",
@@ -100,6 +103,8 @@ if DATABASE_URL:
                     "PASSWORD": parsed.password or "",
                     "HOST": parsed.hostname or "localhost",
                     "PORT": str(parsed.port or 5432),
+                    "CONN_MAX_AGE": 600,
+                    "OPTIONS": query_opts,
                 }
             }
         else:
@@ -116,6 +121,19 @@ else:
             "NAME": BASE_DIR / "db.sqlite3",
         }
     }
+
+# File-backed sessions ensure Session Mode works with zero database dependency.
+SESSION_ENGINE = "django.contrib.sessions.backends.file"
+_session_dir = Path(tempfile.gettempdir()) / "voltengine_sessions"
+_session_dir.mkdir(parents=True, exist_ok=True)
+SESSION_FILE_PATH = str(_session_dir)
+
+# "session" | "db" | "auto" ("auto" uses "db" when DATABASE_URL is configured, else "session")
+_raw_storage_mode = os.getenv("VOLTENGINE_STORAGE_MODE", "auto").strip().lower()
+if _raw_storage_mode in ("session", "db"):
+    VOLTENGINE_DEFAULT_STORAGE_MODE = _raw_storage_mode
+else:
+    VOLTENGINE_DEFAULT_STORAGE_MODE = "db" if DATABASE_URL else "session"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
